@@ -1,5 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { resolveFormat } from '../shared/formatKind';
 import { allocateIngredients, type Ingredient, type LotBalance, type ProducedLine, type ProductionBatch } from './model';
 
 export const validId = (id: unknown): string => {
@@ -80,9 +81,8 @@ export async function closeBatch(db: Firestore, id: string, raw: Array<{ product
       seen.add(key);
       const p = await tx.get(db.doc(`products/${l.productId}`));
       const formats: Array<{ formatId: string; label: string; unit: 'g' | 'kg' | 'unidad' }> = p.get('formats') ?? [];
-      // Granel por peso derivado (app/src/domain/bulkFormats.ts): existe para todo producto aunque no esté guardado.
-      const f = formats.find((f) => f.formatId === l.formatId)
-        ?? (l.formatId === 'granel-kg' && formats.length && !formats.some((x) => x.unit === 'kg' && !/pieza/i.test(`${x.formatId} ${x.label}`)) ? { formatId: 'granel-kg', label: 'Granel (kg)', unit: 'kg' as const } : undefined);
+      // Incluye el granel derivado, que no se guarda en el producto (shared/formatKind.ts).
+      const f = resolveFormat(formats, l.formatId);
       if (!p.exists || !p.get('active') || p.get('discontinued') || !f) throw new HttpsError('invalid-argument', 'Producto o formato no vigente.');
       if ((f.unit === 'unidad' && !Number.isInteger(l.qty)) || (f.unit === 'kg' && Math.abs(l.qty - l.outputKg) > 0.001) || (f.unit === 'g' && Math.abs(l.qty / 1000 - l.outputKg) > 0.001)) throw new HttpsError('invalid-argument', 'La cantidad y los kilos producidos no coinciden.');
       outputs.push({ productId: l.productId, formatId: l.formatId, qty: l.qty, outputKg: l.outputKg, productName: p.get('name'), formatLabel: f.label, unit: f.unit });

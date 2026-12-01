@@ -1,4 +1,5 @@
 import type { Product, ProductFormat } from './types';
+import { BULK_FORMAT_ID, BULK_LABEL, isBulkFormat } from './formatKind';
 
 // Granel por peso para todos los productos (30-11): además de los formatos
 // que vienen de Bsale (sachets, piezas, unidades), cada producto se puede
@@ -12,11 +13,8 @@ import type { Product, ProductFormat } from './types';
 // Se agrega al leer el catálogo (data/products.ts), así cubre también los
 // productos que se creen después, sin migrar datos.
 
-export const BULK_FORMAT_ID = 'granel-kg';
-export const BULK_LABEL = 'Granel (kg)';
-
-export const isBulkFormat = (f: Pick<ProductFormat, 'formatId' | 'label' | 'unit'>) =>
-  f.unit === 'kg' && !/pieza/i.test(`${f.formatId} ${f.label}`);
+// Qué cuenta como granel: domain/formatKind.ts (regla única, compartida con functions).
+export { BULK_FORMAT_ID, BULK_LABEL, isBulkFormat };
 
 // $/kg del sachet de mayor gramaje con precio, redondeado a $10.
 export function referencePricePerKg(formats: ProductFormat[]): number | undefined {

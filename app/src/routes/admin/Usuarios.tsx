@@ -1,9 +1,8 @@
 import Adopcion from './Adopcion';
 import { resetUserPin } from '@/data/pin';
-import { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { db } from '@/data/firebase';
+import { useAllOrders } from '@/data/allOrders';
 import { useCurrentUser } from '@/data/auth';
 import { useClients } from '@/data/clients';
 import { useUsers } from '@/data/users';
@@ -15,7 +14,7 @@ import { ModalShell } from '@/components/orders/OrderDialogs';
 import { ROLES, ROLE_DESCRIPTION, ROLE_LABEL, can, isSeller } from '@/domain/permissions';
 import { addDaysIso, formatDateShort, todayInSantiago } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
-import type { AppUser, Order, Role } from '@/domain/types';
+import type { AppUser, Role } from '@/domain/types';
 
 const ROLE_ORDER: Role[] = ['superAdmin', 'admin', 'consultor', 'produccion', 'despacho', 'reparto', 'tienda', 'vendedor'];
 const ROLE_TONE: Record<Role, 'ok' | 'warn' | 'bad' | 'muted' | 'info'> = {
@@ -38,7 +37,7 @@ export default function Usuarios() {
   const { users, loading } = useUsers();
   const invites = useInvites();
   const [view, setView] = useState<'users' | 'usage'>('users');
-  const [orders, setOrders] = useState<Order[]>([]);
+  const { orders } = useAllOrders();
   const { clients } = useClients();
   const [adding, setAdding] = useState<false | { displayName?: string; role?: Role; legacyUid?: string }>(false);
   const [editing, setEditing] = useState<AppUser | null>(null);
@@ -48,8 +47,6 @@ export default function Usuarios() {
   // until someone has to invite them with their history.
   const [showPlaceholders, setShowPlaceholders] = useState(false);
   const placeholderCount = users.filter((u) => u.placeholder && !u.mergedInto).length;
-
-  useEffect(() => onSnapshot(collection(db, 'orders'), (snap) => { const l: Order[] = []; snap.forEach((d) => { const o = d.data() as Order; if (!o.deleted) l.push(o); }); setOrders(l); }), []);
 
   const rows = useMemo<UserRow[]>(() => {
     const since = addDaysIso(todayInSantiago(), -30);

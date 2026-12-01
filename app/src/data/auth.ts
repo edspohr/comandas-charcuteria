@@ -15,6 +15,7 @@ import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from './firebase';
 import { resetUsersDirectory } from './users';
 import { resetClientsStore } from './clients';
+import { resetAllOrdersStore } from './allOrders';
 import { rememberPin } from './pin';
 import type { AppUser } from '@/domain/types';
 
@@ -103,6 +104,7 @@ function startAuthListener() {
       userDocUnsub?.(); userDocUnsub = null;
       resetUsersDirectory();
       resetClientsStore();
+      resetAllOrdersStore();
       emit({ current: null, loading: false, denied: authState.denied });
       return;
     }

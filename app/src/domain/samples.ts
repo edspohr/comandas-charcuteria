@@ -1,4 +1,5 @@
 import type { Client, Order, OrderLine, Product, ProductFormat } from './types';
+import { bulkFormatOf } from './formatKind';
 
 // Muestras: líneas a $0 dentro de un pedido (o un pedido solo de muestras).
 // Salen del formato a granel del producto (80 g reservan 0,08 kg del
@@ -17,7 +18,7 @@ export interface SampleSource { format: ProductFormat; byWeight: boolean }
 
 export function sampleSourceFor(p: Product): SampleSource | null {
   const kg = p.formats.filter((f) => f.unit === 'kg');
-  const bulk = kg.find((f) => !/pieza/i.test(`${f.formatId} ${f.label}`)) ?? kg[0];
+  const bulk = bulkFormatOf(kg) ?? kg[0];
   if (bulk) return { format: bulk, byWeight: true };
   const units = p.formats.filter((f) => f.unit !== 'kg').sort((a, b) => (a.grams ?? 1e9) - (b.grams ?? 1e9));
   return units[0] ? { format: units[0], byWeight: false } : null;

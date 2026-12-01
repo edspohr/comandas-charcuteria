@@ -1,8 +1,7 @@
 import { Icon } from '@/components/ui/Icon';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '@/data/firebase';
+import { useAllOrders } from '@/data/allOrders';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import DataTable, { Pill } from '@/components/ui/DataTable';
@@ -16,7 +15,7 @@ import { can } from '@/domain/permissions';
 import { clientRows, rangeFor, HEALTH_LABEL, DEFAULT_CLIENT_HEALTH, type ClientHealth, type ClientRow } from '@/domain/analytics';
 import { formatDateShort } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
-import type { Client, Order } from '@/domain/types';
+import type { Client } from '@/domain/types';
 import { SORT_LABEL, byName, sortClientRows, type Sort } from '@/domain/clientSort';
 
 const HEALTH_TONE: Record<ClientHealth, 'ok' | 'warn' | 'bad' | 'muted'> = { nuevo: 'ok', activo: 'ok', en_riesgo: 'warn', inactivo: 'bad', sin_pedidos: 'muted' };
@@ -35,7 +34,7 @@ export default function Clientes() {
   const role = current!.appUser.role;
   const { clients, loading, error } = useClients();
   const { settings } = useSettings();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const { orders } = useAllOrders();
   const [q, setQ] = useState('');
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<Filter>(params.get('filtro') === 'revision' ? 'revision' : 'todos');
@@ -47,11 +46,6 @@ export default function Clientes() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const isAdmin = can(role, 'client.edit');
-
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'orders'), (snap) => { const l: Order[] = []; snap.forEach((d) => { const o = d.data() as Order; if (!o.deleted) l.push(o); }); setOrders(l); });
-    return unsub;
-  }, []);
 
   const byId = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const rows = useMemo(() => clientRows(clients, orders, rangeFor('90').current, nameOf, undefined, settings.clientHealth ?? DEFAULT_CLIENT_HEALTH), [clients, orders, settings.clientHealth, nameOf]);

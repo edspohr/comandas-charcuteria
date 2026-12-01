@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, setDoc, writeBatch, runTransaction } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Product, ProductFormat } from '@/domain/types';
+import { BULK_FORMAT_ID, BULK_LABEL, kindFromText } from '@/domain/formatKind';
 
 // Cruce variante Bsale ↔ producto/formato de la app. El diagnóstico deja
 // sugerencias; administración las confirma acá. Solo las confirmadas mueven
@@ -113,10 +114,11 @@ export function formatFromVariant(v: BsaleVariantMirror): ProductFormat {
   const d = `${v.description} ${v.productName}`.toLowerCase();
   const grams = Number(d.match(/(\d{2,4})\s?g(r|rs)?\b/)?.[1] ?? NaN);
   const price = v.priceCLP;
-  if (/\b(kg|kilo|granel|laminad)/.test(d) && !/pieza|entero/.test(d)) {
-    return { formatId: 'granel-kg', label: v.description ? title(v.description) : 'Granel (kg)', unit: 'kg', pricePerKgCLP: price };
+  const kind = kindFromText(d);
+  if (kind === 'granel') {
+    return { formatId: BULK_FORMAT_ID, label: v.description ? title(v.description) : BULK_LABEL, unit: 'kg', pricePerKgCLP: price };
   }
-  if (/pieza|entero|entera/.test(d)) {
+  if (kind === 'pieza') {
     return { formatId: 'pieza', label: v.description ? title(v.description) : 'Pieza', unit: 'unidad', pricePerKgCLP: price };
   }
   return {

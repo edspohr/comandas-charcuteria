@@ -11,6 +11,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { useScrollLock } from '@/lib/scrollLock';
 import { useMyOpportunityAlerts } from '@/data/opportunities';
 import OpportunityReminder from '@/components/OpportunityReminder';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 // Navegación con grupos y orden fijos (cada perfil ve solo lo suyo):
 //   Pedidos · Clientes · Producción · Gestión · Administración · Mi cuenta
@@ -138,7 +139,7 @@ export default function AppShell({ current, children }: { current: CurrentUser; 
         <main className="flex-1 w-full mx-auto px-4 pt-4 pb-28 sm:px-6 sm:pt-6 lg:pb-6 max-w-5xl lg:max-w-7xl">
           {canAny(role, ['stock.sync', 'order.link', 'bsale.configure']) && <IntegrationHealth canFix={can(role, 'bsale.configure')} />}
           {alerts && <OpportunityReminder uid={current.appUser.uid} alerts={alerts} hidden={isActive(pathname, '/oportunidades')} />}
-          {children}
+          <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>
         </main>
         <footer className="hidden lg:block text-center py-6 text-[10px] uppercase tracking-display text-charcoal-300">
           La Charcutería Artesanal · Barrio Franklin

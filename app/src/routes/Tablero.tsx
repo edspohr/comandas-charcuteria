@@ -3,8 +3,7 @@ import { windowKey, windowTimes } from '@/domain/delivery';
 import { isStrictStock } from '@/domain/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '@/data/firebase';
+import { useAllOrders } from '@/data/allOrders';
 import { useCurrentUser } from '@/data/auth';
 import { assignPacker } from '@/data/orders';
 import { useClients } from '@/data/clients';
@@ -52,9 +51,7 @@ export default function Tablero() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { orders, loading, error } = useAllOrders();
   const { stock } = useAllStock();
   const { clients } = useClients();
   const internalShopIds = useMemo(() => new Set(clients.filter((c) => c.isInternalShop).map((c) => c.id)), [clients]);
@@ -62,15 +59,6 @@ export default function Tablero() {
   const strictStock = isStrictStock(settings);
   const thresholds = settings.kanban ?? DEFAULT_KANBAN_THRESHOLDS;
   const sync = useSyncState();
-
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'orders'), (snap) => {
-      const list: Order[] = [];
-      snap.forEach((d) => { const o = d.data() as Order; if (!o.deleted) list.push(o); });
-      setOrders(list); setError(null); setLoading(false);
-    }, (err) => { setError(describeFirestoreError(err)); setLoading(false); });
-    return unsub;
-  }, []);
 
   // Flash from the wizard (pedido creado) or from DetalleArmado (armado ok).
   const flash = location.state as null | { justCreated?: string; status?: OrderStatus; parcialLines?: Array<{ productName: string; formatLabel: string; missing: number }>; armadoOk?: string; awaitingApproval?: boolean };

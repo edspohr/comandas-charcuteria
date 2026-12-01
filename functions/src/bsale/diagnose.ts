@@ -4,6 +4,7 @@ import type {
   BsaleApi, RawDocument, RawDocumentType, RawOffice, RawPriceDetail, RawPriceList, RawProduct,
   RawProductType, RawStock, RawUser, RawVariant,
 } from './api';
+import { BULK_FORMAT_ID, bulkFormatOf, isPieceFormat, kindFromText, resolveFormat } from '../shared/formatKind';
 import { docKindFor, loadSettings, patchSettings } from './config';
 import { documentFromRaw, fetchDocumentsInRange, stripUndefined, writeInChunks, type WriteOp } from './sync';
 
@@ -62,13 +63,16 @@ function guessFormat(p: AppProduct, variantLabel: string): { formatId: string; c
     const f = p.formats.find((x) => x.grams === grams) ?? p.formats.find((x) => x.unit === 'unidad' && norm(x.label).includes(String(grams)));
     if (f) return { formatId: f.formatId, confidence: 1 };
   }
-  // Pieza before kg: "Pieza entera x kg" is priced per kg but is a piece.
-  if (/\b(pieza|entero|entera|trozo)/.test(n)) {
-    const f = p.formats.find((x) => x.formatId === 'pieza' || norm(x.label).includes('pieza'));
+  // Misma regla que el cruce de catálogo (shared/formatKind.ts): la pieza
+  // gana a «kg» («Pieza entera x kg»). Un producto sin granel propio igual
+  // lo tiene (derivado), así que una variante «x kg» se sugiere a granel-kg.
+  const kind = kindFromText(n);
+  if (kind === 'pieza') {
+    const f = p.formats.find(isPieceFormat);
     if (f) return { formatId: f.formatId, confidence: 0.8 };
   }
-  if (/\b(kg|kilo|granel|laminad)/.test(n)) {
-    const f = p.formats.find((x) => x.unit === 'kg' && !norm(x.label).includes('pieza')) ?? p.formats.find((x) => x.unit === 'kg');
+  if (kind === 'granel') {
+    const f = bulkFormatOf(p.formats) ?? resolveFormat(p.formats, BULK_FORMAT_ID);
     if (f) return { formatId: f.formatId, confidence: 0.8 };
   }
   if (p.formats.length === 1) return { formatId: p.formats[0].formatId, confidence: 0.5 };

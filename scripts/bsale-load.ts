@@ -22,6 +22,7 @@ import { BsaleApi } from '../functions/src/bsale/api.ts';
 import { runDiagnostic } from '../functions/src/bsale/diagnose.ts';
 import { fullSync } from '../functions/src/bsale/sync.ts';
 import { patchSettings } from '../functions/src/bsale/config.ts';
+import { kindFromText } from '../functions/src/shared/formatKind.ts';
 
 const PROJECT = 'comandas-charcuteria';
 const AUTO_CONFIRM = 0.8;
@@ -37,8 +38,9 @@ const title = (s: string) => s.trim().toLowerCase().replace(/(^|\s)\S/g, (m) => 
 function formatFromVariant(v: Variant): Format {
   const d = `${v.description} ${v.productName}`.toLowerCase();
   const grams = Number(d.match(/(\d{2,4})\s?g(r|rs)?\b/)?.[1] ?? NaN);
-  if (/pieza|entero|entera/.test(d)) return { formatId: 'pieza', label: v.description ? title(v.description) : 'Pieza', unit: 'unidad', pricePerKgCLP: v.priceCLP, avgWeightKg: 1.5 };
-  if (/\b(kg|kilo|granel|laminad)/.test(d)) return { formatId: 'granel-kg', label: v.description ? title(v.description) : 'Granel (kg)', unit: 'kg', pricePerKgCLP: v.priceCLP };
+  const kind = kindFromText(d);
+  if (kind === 'pieza') return { formatId: 'pieza', label: v.description ? title(v.description) : 'Pieza', unit: 'unidad', pricePerKgCLP: v.priceCLP, avgWeightKg: 1.5 };
+  if (kind === 'granel') return { formatId: 'granel-kg', label: v.description ? title(v.description) : 'Granel (kg)', unit: 'kg', pricePerKgCLP: v.priceCLP };
   return { formatId: Number.isFinite(grams) ? `sachet-${grams}g` : `v-${v.variantId}`, label: v.description ? title(v.description) : 'Unidad', unit: 'unidad', grams: Number.isFinite(grams) ? grams : undefined, priceCLP: v.priceCLP };
 }
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as T;

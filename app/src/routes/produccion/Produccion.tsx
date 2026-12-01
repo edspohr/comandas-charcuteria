@@ -17,6 +17,7 @@ import { addDaysIso, formatDateLong, formatDateShort, formatQty, todayInSantiago
 import { describeFirestoreError } from '@/lib/errors';
 
 import Elaboraciones from './Elaboraciones';
+import { fold } from '@/lib/text';
 
 type View = 'hoy' | 'stock' | 'foto' | 'mano' | 'elaboraciones';
 type Photo = { base64: string; mimeType: 'image/jpeg'; dataUrl: string };
@@ -290,7 +291,7 @@ function ProductionHistory({ entries, startToday, canMark, uid }: { entries: Pro
   );
 }
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const norm = fold;
 
 function StockTable({ rows }: { rows: DemandRow[] }) {
   const [q, setQ] = useState('');

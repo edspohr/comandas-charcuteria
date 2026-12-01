@@ -1,8 +1,9 @@
 import type { Client } from './types';
 import { baseName } from './parse/client';
 import { cleanRut } from '../lib/rut';
+import { fold } from '../lib/text';
 
-const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = fold;
 
 // Lo que más se parece primero: nombre exacto, después los que empiezan con
 // lo escrito y al final los que lo contienen (antes salía en el orden de la

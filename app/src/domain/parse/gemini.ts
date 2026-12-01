@@ -1,5 +1,5 @@
-import { getAI, getGenerativeModel, Schema, VertexAIBackend } from '@firebase/ai';
-import { app } from '@/data/firebase';
+import { Schema } from '@firebase/ai';
+import { generateJson, inlinePart, jsonModel } from './geminiClient';
 import type { Product, Unit } from '@/domain/types';
 import type { ParsedLine, MatchStatus } from './local';
 import type { ClientHints } from './client';
@@ -9,8 +9,6 @@ import type { ClientHints } from './client';
 // Model choice: gemini-2.5-flash — sobra para parseo estructurado de 5-10 líneas
 // de WhatsApp y cabe en la cuota gratuita al volumen esperado.
 
-const REGION = 'us-central1';
-const MODEL_NAME = 'gemini-2.5-flash';
 // The client can time out fast: if the SDK hasn't returned in this window we
 // fall back to the local deterministic parser so the demo never stalls.
 // Safety net only: with thinking off, structured parses take ~2-5 s.
@@ -41,11 +39,8 @@ interface GeminiParsed {
   } | null;
 }
 
-let cachedModel: ReturnType<typeof getGenerativeModel> | null = null;
-function getModel() {
-  if (cachedModel) return cachedModel;
-  const ai = getAI(app, { backend: new VertexAIBackend(REGION) });
-  const responseSchema = Schema.object({
+// Configuración común (Vertex AI, sin «thinking», JSON): geminiClient.ts.
+const responseSchema = Schema.object({
     properties: {
       lines: Schema.array({
         items: Schema.object({
@@ -82,17 +77,10 @@ function getModel() {
       contactName:    Schema.string({ nullable: true, description: 'Nombre de la persona que escribe.' }),
     },
   });
-  cachedModel = getGenerativeModel(ai, {
-    model: MODEL_NAME,
-    generationConfig: {
-      responseMimeType: 'application/json',
-      responseSchema,
-      temperature: 0.1,
-      // Structured extraction against a closed catalog does not benefit from
-      // gemini-2.5-flash's thinking phase, and it multiplied latency (16 s).
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-    systemInstruction: [
+
+const getModel = jsonModel({
+  schema: responseSchema,
+  system: [
       'Sos un asistente que interpreta pedidos escritos en español chileno para una charcutería artesanal en Santiago (La Charcutería Artesanal / Cecinas Marcosi). Convertís texto libre de WhatsApp en líneas estructuradas usando SOLO productos y formatos del catálogo que se te pasa.',
       'Reglas duras:',
       '- Nunca inventás productId ni formatId. Si dudás entre dos productos parecidos, elegí el más específico y marcá confidence "review".',
@@ -112,9 +100,7 @@ function getModel() {
       '- Aceptá abreviaciones y variantes: "x10" (10 unidades), "1/2 kg" (0.5 kg), "kls" (kg), "gr" (g), "una caja" (1 unidad), "un par" (2).',
       'Cliente: si el mensaje revela quién pide (nombre del local, razón social, RUT chileno, teléfono, dirección, horario, retiro/despacho, nombre de contacto), completá el bloque client. Si no, dejá el bloque en null.',
     ].join('\n'),
-  });
-  return cachedModel;
-}
+});
 
 function buildCatalogManifest(products: Product[]): string {
   const rows: string[] = [];
@@ -126,13 +112,6 @@ function buildCatalogManifest(products: Product[]): string {
     }
   }
   return rows.join('\n');
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('gemini-timeout')), ms);
-    promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
-  });
 }
 
 export interface InlineImage { base64: string; mimeType: string }
@@ -160,13 +139,7 @@ export async function parseWithGeminiFull(text: string, products: Product[], ima
     text || '(sin texto: interpretá la foto)',
   ].join('\n');
 
-  const model = getModel();
-  const raw = await withTimeout(
-    image ? model.generateContent([prompt, { inlineData: { mimeType: image.mimeType, data: image.base64 } }]) : model.generateContent(prompt),
-    image ? TIMEOUT_MS * 3 : TIMEOUT_MS,
-  );
-  const jsonText = raw.response.text();
-  const parsed = JSON.parse(jsonText) as GeminiParsed;
+  const parsed = await generateJson<GeminiParsed>(getModel, image ? [prompt, inlinePart(image)] : prompt, image ? TIMEOUT_MS * 3 : TIMEOUT_MS);
   const productById = new Map(products.map((p) => [p.id, p]));
 
   const c = parsed.client;

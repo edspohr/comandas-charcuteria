@@ -1,5 +1,6 @@
 import Fuse from 'fuse.js';
 import type { Product, ProductFormat, Unit } from '@/domain/types';
+import { fold } from '../../lib/text';
 
 // Rule-based parser for pasted WhatsApp orders.
 // Splits text into candidate lines, discards greetings/headers, extracts a
@@ -24,7 +25,7 @@ export interface ParsedLine {
   sampleGrams?: number;
 }
 
-const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = fold;
 const STOPWORDS = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'con', 'sin', 'para', 'por', 'y', 'o', 'un', 'una', 'uno']);
 const tokens = (s: string) => norm(s).split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !STOPWORDS.has(t));
 

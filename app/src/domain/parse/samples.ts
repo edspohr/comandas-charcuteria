@@ -1,12 +1,13 @@
 import type { Product } from '../types';
 import { SAMPLE_DEFAULT_GRAMS, parseSampleMentions, sampleLine } from '../samples';
 import { parseLocal, type ParsedLine } from './local';
+import { fold } from '../../lib/text';
 
 // Pedido IA: "incluir muestra de roast beef 80 gr" no es una línea a cobrar.
 // Después de interpretar (Gemini o local) se quitan las líneas que salieron de
 // una mención de muestra y se agrega una línea de muestra por mención, con el
 // producto resuelto por el matcher local.
-const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = fold;
 
 export function applySamples(lines: ParsedLine[], text: string, products: Product[]): ParsedLine[] {
   const mentions = parseSampleMentions(text);

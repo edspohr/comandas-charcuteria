@@ -11,7 +11,7 @@ import { formatDateShort, todayInSantiago } from '@/lib/format';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import DataTable, { Pill } from '@/components/ui/DataTable';
-import { ModalShell } from '@/components/orders/OrderDialogs';
+import { ModalShell } from '@/components/ui/Sheet';
 
 export default function CuentasPorCobrar() {
   const { current } = useCurrentUser();

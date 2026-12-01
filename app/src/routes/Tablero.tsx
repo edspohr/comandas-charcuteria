@@ -27,6 +27,7 @@ import { DEFAULT_KANBAN_THRESHOLDS, ORDER_STATUS_LABEL, type Order, type OrderSt
 import { addDaysIso, formatDateShort, todayInSantiago } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
 import { describeFirestoreError } from '@/lib/errors';
+import Chip from '@/components/ui/Chip';
 
 
 type DateFilter = 'todos' | 'hoy' | 'manana' | 'atrasados';
@@ -465,13 +466,6 @@ function detailPath(o: Order, role: Role, uid: string): string {
   return `/vendedor/mis/${o.id}`;
 }
 
-function Chip({ active, onClick, children, tone }: { active: boolean; onClick: () => void; children: React.ReactNode; tone?: 'red' }) {
-  return (
-    <button onClick={onClick} className={'shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] uppercase tracking-display font-medium border transition ' + (active ? (tone === 'red' ? 'bg-red-700 border-red-700 text-white' : 'bg-charcoal-900 border-charcoal-900 text-cream-50') : 'bg-white border-charcoal-200 text-charcoal-500 hover:border-charcoal-300')}>
-      {children}
-    </button>
-  );
-}
 
 function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable, onDragStart, onDragEnd, compact, isShop }: {
   onOpen?: () => void;

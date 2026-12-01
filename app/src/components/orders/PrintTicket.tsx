@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Button from '@/components/ui/Button';
-import { ModalShell } from '@/components/orders/OrderDialogs';
+import { ModalShell } from '@/components/ui/Sheet';
 import { useUsers } from '@/data/users';
 import { ticketFor, ticketText } from '@/domain/ticket';
 import type { Order } from '@/domain/types';

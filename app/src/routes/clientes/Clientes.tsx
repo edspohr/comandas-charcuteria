@@ -17,9 +17,11 @@ import { formatDateShort } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
 import type { Client } from '@/domain/types';
 import { SORT_LABEL, byName, sortClientRows, type Sort } from '@/domain/clientSort';
+import Chip from '@/components/ui/Chip';
+import { fold } from '@/lib/text';
 
 const HEALTH_TONE: Record<ClientHealth, 'ok' | 'warn' | 'bad' | 'muted'> = { nuevo: 'ok', activo: 'ok', en_riesgo: 'warn', inactivo: 'bad', sin_pedidos: 'muted' };
-const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = fold;
 
 type Filter = 'todos' | 'cartera' | 'riesgo' | 'revision';
 const PREF_KEY = 'clientes.orden';
@@ -202,10 +204,3 @@ function ClientDetail({ client, row, habituales, onEdit }: { client: Client | un
   );
 }
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button onClick={onClick} className={'shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] uppercase tracking-display font-medium border transition ' + (active ? 'bg-charcoal-900 border-charcoal-900 text-cream-50' : 'bg-white border-charcoal-200 text-charcoal-500 hover:border-charcoal-300')}>
-      {children}
-    </button>
-  );
-}

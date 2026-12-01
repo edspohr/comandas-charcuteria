@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import { Pill } from '@/components/ui/DataTable';
-import { ModalShell } from '@/components/orders/OrderDialogs';
+import { ModalShell } from '@/components/ui/Sheet';
 import { closePurchaseOrder, createPurchaseOrder, createSupply, updatePurchaseOrder, usePurchaseOrders, useSuppliers, type NewPurchaseOrder } from '@/data/purchases';
 import { isOpenOrder, ORDER_STATUS_LABEL, orderProgress, orderTotal, type PurchaseOrder, type PurchaseOrderItem, type Supply, type SupplyKind, type SupplyUnit } from '@/domain/purchases';
 import { describeFirestoreError } from '@/lib/errors';

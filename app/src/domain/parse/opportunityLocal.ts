@@ -1,12 +1,13 @@
 import type { NextActionType } from '@/domain/opportunities';
 import type { DictatedOpportunity } from './opportunityTypes';
+import { fold } from '../../lib/text';
 
 // Respaldo sin IA para «Dictar oportunidad» (30-11): si Gemini no responde
 // (sin señal, App Check, cuota), el texto escrito o dictado con el teclado
 // del teléfono igual se ordena con reglas simples. Lo que no calce queda en
 // blanco y se completa en la pantalla de confirmación.
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const norm = fold;
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;

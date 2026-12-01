@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
-import { ModalShell } from '@/components/orders/OrderDialogs';
+import { ModalShell } from '@/components/ui/Sheet';
 import { blobToBase64, readDictatedOpportunity, type DictatedOpportunity } from '@/domain/parse/opportunity';
 import { localDictatedOpportunity } from '@/domain/parse/opportunityLocal';
+import { GeminiError } from '@/domain/parse/geminiClient';
 import { todayInSantiago } from '@/lib/format';
 
 // «Dictar oportunidad» (Fase 5): grabar un audio o escribir, leerlo con
@@ -122,7 +123,7 @@ export default function VoiceOpportunity({ executives, products, onRead, onClose
       if (id !== readId.current) return;
       // Texto: se ordena igual, sin IA. Audio: se guarda para reintentar.
       if (input.text) { onRead({ ...localDictatedOpportunity(input.text, ctx()), notes: 'Ordenado sin IA: revise los datos.' }); return; }
-      const msg = e instanceof Error && /tardó/.test(e.message) ? e.message : 'No se pudo leer el audio (sin conexión o el servicio no respondió).';
+      const msg = e instanceof GeminiError ? e.message : 'No se pudo leer el audio.';
       setError(`${msg} Puede reintentar con el mismo audio o escribir la oportunidad.`);
       setState('idle');
     }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Button from '@/components/ui/Button';
-import { ModalShell } from '@/components/orders/OrderDialogs';
+import { ModalShell } from '@/components/ui/Sheet';
 import { createClientQuick, useClients } from '@/data/clients';
 import { describeFirestoreError } from '@/lib/errors';
 import { duplicateClient, searchClients } from '@/domain/clientSearch';

@@ -1,11 +1,12 @@
 import type { AppUser } from '@/domain/types';
 import type { Client } from '@/domain/types';
 import { rankClients } from '@/domain/parse/client';
+import { foldWords } from '../lib/text';
 
 // Cruce de lo dictado con los datos de la app: ejecutivo por nombre, cliente
 // por RUT o nombre. Devuelve candidatos; la pantalla de confirmación decide.
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = foldWords;
 
 export function matchExecutive(name: string | null, executives: Pick<AppUser, 'uid' | 'displayName'>[]): string | null {
   if (!name) return null;

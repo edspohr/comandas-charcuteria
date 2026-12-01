@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import SampleTag from '@/components/orders/SampleTag';
-import { ModalShell } from '@/components/orders/OrderDialogs';
+import { ModalShell } from '@/components/ui/Sheet';
 import { confirmPin, PinCancelled } from '@/data/pin';
 import { deleteOrder, editOrderLines } from '@/data/orders';
 import { useProducts } from '@/data/products';
@@ -11,12 +11,13 @@ import { isSellable, type Order, type Product, type ProductFormat } from '@/doma
 import { describeFirestoreError } from '@/lib/errors';
 import { formatQty } from '@/lib/format';
 import { computeLineSubtotal, formatCLP } from '@/lib/pricing';
+import { fold } from '@/lib/text';
 
 // Modificar un pedido antes de facturar (ADR-0018): cambiar cantidades,
 // quitar o agregar productos. Las reservas se reajustan solas y armado ve el
 // pedido en naranja con el cambio.
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const norm = fold;
 
 export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: string; onClose: () => void }) {
   const { products } = useProducts();

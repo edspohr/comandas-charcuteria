@@ -1,5 +1,5 @@
 import { ORDER_STATUS_LABEL } from '@/domain/types';
-import { Backdrop, SHEET_PANEL } from '@/components/ui/Sheet';
+import { ModalShell } from '@/components/ui/Sheet';
 import { useEffect, useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import { approveOrder, rejectOrder, anularOrder, consumeSamplesAfterInvoice, despacharOrder, entregarOrder, registrarSalidaMuestras, registrarTraslado, vincularDocumento } from '@/data/orders';
@@ -22,26 +22,6 @@ import type { BsaleDocument } from '@/integrations/bsale/BsaleClient';
 // its own busy/error state and calls the data layer directly.
 
 // lockBackdrop: un toque fuera del panel no lo cierra (grabando, leyendo).
-export function ModalShell({ title, eyebrow, onClose, children, wide, lockBackdrop }: { title: string; eyebrow: string; onClose: () => void; children: React.ReactNode; wide?: boolean; lockBackdrop?: boolean }) {
-  return (
-    <Backdrop onClose={lockBackdrop ? undefined : onClose} label={title}>
-      <div
-        className={`${wide ? 'max-w-2xl' : 'max-w-md'} ${SHEET_PANEL}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <p className="eyebrow">{eyebrow}</p>
-            <h2 className="text-lg font-semibold text-charcoal-900 tracking-display uppercase mt-0.5">{title}</h2>
-          </div>
-          <button onClick={onClose} className="text-charcoal-300 hover:text-charcoal-700 text-xl w-8 h-8 flex items-center justify-center" aria-label="Cerrar">×</button>
-        </div>
-        {children}
-      </div>
-    </Backdrop>
-  );
-}
-
 const COURIERS = ['Retiro cliente', 'Repartidor propio', 'Courier Chilexpress', 'Courier Starken'];
 
 export function DispatchDialog({ order, uid, onClose, defer = false }: { order: Order; uid: string; onClose: () => void; defer?: boolean }) {

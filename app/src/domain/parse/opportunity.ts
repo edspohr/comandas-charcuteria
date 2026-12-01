@@ -1,5 +1,5 @@
-import { getAI, getGenerativeModel, Schema, VertexAIBackend } from '@firebase/ai';
-import { app } from '@/data/firebase';
+import { Schema } from '@firebase/ai';
+import { generateJson, inlinePart, jsonModel } from './geminiClient';
 import type { DictatedOpportunity } from './opportunityTypes';
 
 // Oportunidad dictada (Fase 5, visita del 05-11): Ciro graba un audio
@@ -8,17 +8,12 @@ import type { DictatedOpportunity } from './opportunityTypes';
 // el vendedor, el cliente y los productos se cruzan después con los datos de
 // la app (domain/oppMatch.ts).
 
-const REGION = 'us-central1';
-const MODEL_NAME = 'gemini-2.5-flash';
 const TIMEOUT_MS = 45000;
 
 export type { DictatedOpportunity } from './opportunityTypes';
 
-let cached: ReturnType<typeof getGenerativeModel> | null = null;
-function model() {
-  if (cached) return cached;
-  const ai = getAI(app, { backend: new VertexAIBackend(REGION) });
-  const responseSchema = Schema.object({
+const model = jsonModel({
+  schema: Schema.object({
     properties: {
       transcript: Schema.string({ description: 'Lo que se dijo, transcrito fielmente en español.' }),
       ownerName: Schema.string({ nullable: true, description: 'Ejecutivo al que se asigna (uno de la lista), o null si no se menciona.' }),
@@ -31,11 +26,8 @@ function model() {
       notes: Schema.string({ nullable: true, description: 'Todo lo demás útil para el vendedor (contacto, horario, contexto). Sin repetir lo anterior.' }),
     },
     required: ['transcript', 'products'],
-  });
-  cached = getGenerativeModel(ai, {
-    model: MODEL_NAME,
-    generationConfig: { responseMimeType: 'application/json', responseSchema, temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
-    systemInstruction: [
+  }),
+  system: [
       'Sos el asistente comercial de La Charcutería Artesanal (Santiago de Chile). El jefe de ventas dicta en español chileno oportunidades comerciales para su equipo y vos las ordenás.',
       'Reglas:',
       '- ownerName: solo uno de los ejecutivos de la lista que se te pasa (el más parecido a lo que se dijo); si no se menciona a nadie, null.',
@@ -43,10 +35,8 @@ function model() {
       '- products: los productos de charcutería mencionados, escritos como en el catálogo si calzan (coppa, guanciale, prosciutto, longaniza…).',
       '- date: resolvé fechas relativas a partir de la fecha de hoy que se te indica. Si no hay fecha, null.',
       '- Si un dato no está en el audio, devolvé null: la persona lo completa en la pantalla de confirmación.',
-    ].join('\n'),
-  });
-  return cached;
-}
+  ].join('\n'),
+});
 
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
@@ -61,13 +51,7 @@ export async function readDictatedOpportunity(input: { audio?: { base64: string;
     input.audio ? 'Se adjunta el AUDIO con la oportunidad dictada. Transcribilo y ordenalo.' : 'Oportunidad escrita:',
     input.text ?? '',
   ].join('\n');
-  const parts = input.audio ? [prompt, { inlineData: { mimeType: input.audio.mimeType, data: input.audio.base64 } }] : [prompt];
-  const call = model().generateContent(parts);
-  const raw = await new Promise<Awaited<typeof call>>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('La lectura tardó demasiado. Intente de nuevo o escriba la oportunidad.')), TIMEOUT_MS);
-    call.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
-  });
-  const p = JSON.parse(raw.response.text()) as Partial<DictatedOpportunity>;
+  const p = await generateJson<Partial<DictatedOpportunity>>(model, input.audio ? [prompt, inlinePart(input.audio)] : prompt, TIMEOUT_MS);
   const date = p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : null;
   return {
     transcript: p.transcript ?? input.text ?? '',

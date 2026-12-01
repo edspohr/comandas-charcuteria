@@ -1,5 +1,6 @@
 import type { Client, DeliveryMode } from '../types';
 import { cleanRut, formatRut, isValidRut } from '../../lib/rut';
+import { fold } from '../../lib/text';
 
 // Datos de cliente que se pueden rescatar de un mensaje de WhatsApp. Todo es
 // opcional: lo que no aparece lo completa el vendedor en el formulario.
@@ -75,7 +76,7 @@ function tidyName(raw: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = fold;
 
 // Nombre comparable: sin tildes, signos ni la forma societaria («ANDAR CAFE
 // SPA» = «Andar Café»).

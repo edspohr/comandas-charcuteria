@@ -12,12 +12,13 @@ import { can } from '@/domain/permissions';
 import { formatCLP } from '@/lib/pricing';
 import { useVariantSales, useVariantStock } from '@/data/facts';
 import { describeFirestoreError } from '@/lib/errors';
+import { fold } from '@/lib/text';
 
 type Filter = 'pendientes' | 'sin_match' | 'confirmado' | 'ignorado' | 'todas';
 
 interface Row { v: BsaleVariantMirror; m: CatalogMapEntry | undefined }
 
-const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = fold;
 
 // Catálogo → Cruce con Bsale. Cada variante de Bsale (un SKU vendible) se
 // asocia a un producto + formato de la app. Sin cruce confirmado una variante

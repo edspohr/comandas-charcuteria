@@ -10,7 +10,7 @@ import { callableMessage, deleteInvite, inviteUser, resendPasswordEmail, updateU
 import DataTable, { Pill } from '@/components/ui/DataTable';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ui/ErrorBanner';
-import { ModalShell } from '@/components/orders/OrderDialogs';
+import { ModalShell } from '@/components/ui/Sheet';
 import { ROLES, ROLE_DESCRIPTION, ROLE_LABEL, can, isSeller } from '@/domain/permissions';
 import { addDaysIso, formatDateShort, todayInSantiago } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';

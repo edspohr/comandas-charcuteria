@@ -13,8 +13,9 @@ import { commercialCategory, CATEGORY_LABEL, categoryLabel, categoryOrder } from
 import { formatQty } from '@/lib/format';
 import { formatCLP, unitPriceLabel } from '@/lib/pricing';
 import type { Product, ProductFormat, StockDoc } from '@/domain/types';
+import { fold } from '@/lib/text';
 
-const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = fold;
 
 const MOV_LABEL: Record<string, string> = {
   reserva: 'Reserva', liberacion: 'Liberación', consumo: 'Consumo', produccion: 'Producción', ajuste: 'Ajuste',

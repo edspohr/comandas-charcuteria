@@ -2,6 +2,7 @@
 // con las cajas que llegaron; al confirmarla se crean los lotes de insumo.
 
 export type SupplyKind = 'carne' | 'otro';
+import { foldWords } from '../lib/text';
 export type SupplyUnit = 'kg' | 'unidad';
 
 export interface Supplier { id: string; rut: string; name: string; createdAt: number; createdBy: string }
@@ -111,7 +112,7 @@ export interface SupplyLot {
 export const purchaseId = (rut: string, kind: DocKind, dte: number | undefined, folio: string) =>
   `${rut.replace(/[^0-9kK]/g, '').toUpperCase()}-${dte || kind}-${folio.replace(/\s+/g, '').replace(/^0+/, '')}`;
 
-export const normText = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const normText = foldWords;
 
 // Sugerencia de insumo para una línea del documento: alias exacto, o el
 // insumo cuyo nombre comparte más palabras con la descripción.

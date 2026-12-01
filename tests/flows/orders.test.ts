@@ -48,6 +48,15 @@ describe.skipIf(!enabled)('flujos reales del SDK contra emuladores, sin Bsale re
   const r=await a.orders.createOrder('seller-a',{...input(),source:'pasted',lines:[withoutPrice]});
   expect((await db.doc(`orders/${r.orderId}`).get()).data()).toMatchObject({totalCLP:3000,lines:[{productId:'qa-product',unitPriceSnapshotCLP:1000,subtotalCLP:3000}]});
  });
+ it('un pedido a granel derivado (sin variante ni stock) queda por producir y valorizado; repetido sin formato lo recupera',async()=>{
+  const a=await session('seller-a');
+  await db.doc('products/qa-sachet').set({id:'qa-sachet',name:'Sachet QA',active:true,discontinued:false,category:'qa',formats:[{formatId:'sachet-200g',label:'Sachet 200 g',unit:'unidad',grams:200,priceCLP:4000}]});
+  const bulk={productId:'qa-sachet',productName:'Sachet QA',formatId:'granel-kg',formatLabel:'Granel (kg)',unit:'kg' as const,qty:1.5};
+  const r=await a.orders.createOrder('seller-a',{...input(),lines:[{...bulk,format:{formatId:'granel-kg',label:'Granel (kg)',unit:'kg' as const,pricePerKgCLP:20000,derived:true}}]});
+  expect((await db.doc(`orders/${r.orderId}`).get()).data()).toMatchObject({status:'confirmado_parcial',totalCLP:30000,lines:[{formatId:'granel-kg',reservedQty:0,pendingProductionQty:1.5}]});
+  const r2=await a.orders.createOrder('seller-a',{...input(),source:'pasted',lines:[bulk]});
+  expect((await db.doc(`orders/${r2.orderId}`).get()).data()).toMatchObject({totalCLP:30000,lines:[{formatId:'granel-kg',unitPriceSnapshotCLP:20000}]});
+ });
  it('una creación con identidad falsa no se reintenta ni escribe datos',async()=>{
   const a=await session('seller-a');const before=(await db.doc('counters/orders-2026').get()).get('last');
   await expect(a.orders.createOrder('seller-b',input())).rejects.toThrow();

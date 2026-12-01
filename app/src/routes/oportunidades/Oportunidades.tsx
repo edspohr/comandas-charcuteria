@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { SHEET_ACTIONS } from '@/components/ui/Sheet';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ui/ErrorBanner';
@@ -390,6 +391,13 @@ function NewOpportunityDialog({ uid, manageAll, executives, dictated, onClose, o
   const [nextType, setNextType] = useState<NextActionType>(dictated?.actionType ?? 'visita');
   const [nextDate, setNextDate] = useState(dictated?.date && dictated.date >= todayInSantiago() ? dictated.date : addDaysIso(todayInSantiago(), 2));
   const dictClients = useMemo(() => (dictated ? matchClients(dictated.clientName, dictated.clientRut, clients.filter((c) => !c.isInternalShop)) : []), [dictated, clients]);
+  // Un solo candidato del dictado: queda elegido (se puede «Cambiar»).
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (autoPicked.current || client || dictClients.length !== 1) return;
+    autoPicked.current = true;
+    setClient(dictClients[0]);
+  }, [dictClients, client]);
   const review = dictated ? [
     !client && 'cliente',
     manageAll && !owner && (dictated.ownerName ? `ejecutivo («${dictated.ownerName}» no calza)` : 'ejecutivo'),
@@ -420,7 +428,7 @@ function NewOpportunityDialog({ uid, manageAll, executives, dictated, onClose, o
         {dictated && (
           <div className="card p-3 bg-cream-100/60">
             <p className="eyebrow mb-1">Lo que se dictó</p>
-            <p className="text-xs text-charcoal-700 italic">«{dictated.transcript}»</p>
+            <p className="text-xs text-charcoal-700 italic max-h-24 overflow-y-auto overscroll-contain">«{dictated.transcript}»</p>
             {review.length > 0 && <p className="text-xs text-brass-700 mt-1.5">Revise: {review.join(', ')}.</p>}
           </div>
         )}
@@ -440,8 +448,9 @@ function NewOpportunityDialog({ uid, manageAll, executives, dictated, onClose, o
         ) : (
           <div>
             <label className="eyebrow block mb-1">Cliente</label>
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, razón social o RUT" className="field h-10 text-sm w-full" />
-            {results.length > 0 && (
+            {/* Sin autoFocus tras un dictado: en el teléfono el teclado tapaba lo dictado. */}
+            <input autoFocus={!dictated && !window.matchMedia?.('(pointer: coarse)').matches} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, razón social o RUT" className="field h-10 text-sm w-full" />
+            {results.length > 0 && !(dictClients.length > 0 && q === (dictated?.clientName ?? '')) && (
               <ul className="card divide-y divide-charcoal-100 mt-1">
                 {results.map((c) => <li key={c.id}><button className="w-full text-left p-2.5 text-sm hover:bg-cream-100/60" onClick={() => setClient(c)}>{c.fantasyName ?? c.name}{clientAltName(c) ? <span className="text-[11px] text-charcoal-500"> · {clientAltName(c)}</span> : null} <span className="text-[11px] text-charcoal-300">{c.rut ?? ''}</span></button></li>)}
               </ul>
@@ -469,7 +478,10 @@ function NewOpportunityDialog({ uid, manageAll, executives, dictated, onClose, o
         )}
         <NextFields type={nextType} date={nextDate} onType={setNextType} onDate={setNextDate} label="Fecha y primera acción *" />
         {error && <ErrorBanner message={error} />}
-        <Button className="w-full" disabled={busy || !client || !nextDate} onClick={save}>{busy ? 'Guardando…' : 'Crear oportunidad'}</Button>
+        <div className={SHEET_ACTIONS}>
+          <Button variant="secondary" className="flex-1" onClick={onClose}>Cancelar</Button>
+          <Button className="flex-[2]" disabled={busy || !client || !nextDate} onClick={save}>{busy ? 'Guardando…' : !client ? 'Elija el cliente' : 'Crear oportunidad'}</Button>
+        </div>
       </div>
       {newClient && <NuevoClienteDialog uid={uid} initial={{ fantasyName: q }} onClose={() => setNewClient(false)} onCreated={(c) => { setClient(c); setNewClient(false); }} />}
     </ModalShell>

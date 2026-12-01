@@ -42,6 +42,10 @@ export interface ProductFormat {
   priceCLP?: number;
   pricePerKgCLP?: number;
   avgWeightKg?: number;
+  // Granel agregado por la app (domain/bulkFormats.ts): no tiene variante
+  // Bsale propia hasta que administración la cree y la cruce; el precio por
+  // kg es referencial.
+  derived?: boolean;
 }
 
 export interface Product {

@@ -17,14 +17,19 @@ import { clientRows, rangeFor, HEALTH_LABEL, DEFAULT_CLIENT_HEALTH, type ClientH
 import { formatDateShort } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
 import type { Client, Order } from '@/domain/types';
+import { SORT_LABEL, byName, sortClientRows, type Sort } from '@/domain/clientSort';
 
 const HEALTH_TONE: Record<ClientHealth, 'ok' | 'warn' | 'bad' | 'muted'> = { nuevo: 'ok', activo: 'ok', en_riesgo: 'warn', inactivo: 'bad', sin_pedidos: 'muted' };
 const norm = (s: string) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 type Filter = 'todos' | 'cartera' | 'riesgo' | 'revision';
+const PREF_KEY = 'clientes.orden';
+const loadPref = (): { sort: Sort; owner: string } => {
+  try { const v = JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}'); return { sort: v.sort in SORT_LABEL ? v.sort : 'ventas', owner: typeof v.owner === 'string' ? v.owner : '' }; } catch { return { sort: 'ventas', owner: '' }; }
+};
 
 export default function Clientes() {
-  const { nameOf } = useUsers();
+  const { nameOf, sellers } = useUsers();
   const { current } = useCurrentUser();
   const uid = current!.appUser.uid;
   const role = current!.appUser.role;
@@ -34,8 +39,11 @@ export default function Clientes() {
   const [q, setQ] = useState('');
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<Filter>(params.get('filtro') === 'revision' ? 'revision' : 'todos');
+  const [sort, setSort] = useState<Sort>(() => loadPref().sort);
+  const [ownerFilter, setOwnerFilter] = useState<string>(() => loadPref().owner); // '' todos, '-' sin vendedor, uid
+  useEffect(() => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ sort, owner: ownerFilter })); } catch { /* sin almacenamiento */ } }, [sort, ownerFilter]);
   const [visible, setVisible] = useState(100);
-  useEffect(() => setVisible(100), [q, filter]);
+  useEffect(() => setVisible(100), [q, filter, sort, ownerFilter]);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const isAdmin = can(role, 'client.edit');
@@ -52,9 +60,12 @@ export default function Clientes() {
 
   const filtered = useMemo(() => {
     const needle = norm(q.trim());
-    const matches = new Set(searchClients(clients, q, Infinity).map(c => c.id));
-    return rows.filter((r) => {
+    // Con búsqueda, lo que más se parece primero (mismo ranking que el pedido).
+    const ranked = needle ? searchClients(clients, q, Infinity).map(c => c.id) : [];
+    const matches = new Map(ranked.map((id, i) => [id, i]));
+    const list = rows.filter((r) => {
       if (filter === 'cartera' && r.ownerUid !== uid) return false;
+      if (filter !== 'cartera' && ownerFilter && (ownerFilter === '-' ? !!r.ownerUid : r.ownerUid !== ownerFilter)) return false;
       if (filter === 'riesgo' && r.health !== 'en_riesgo' && r.health !== 'inactivo') return false;
       if (filter === 'revision' && !r.needsReview && r.invoicingComplete) return false;
       if (needle) {
@@ -63,7 +74,9 @@ export default function Clientes() {
       }
       return true;
     });
-  }, [rows, filter, q, uid, byId, clients]);
+    if (!needle) return sortClientRows(list, sort);
+    return list.sort((a, b) => (matches.get(a.id) ?? 1e9) - (matches.get(b.id) ?? 1e9) || byName(a, b));
+  }, [rows, filter, q, uid, byId, clients, sort, ownerFilter]);
 
   // Habituales por cliente (top 3 por veces), para el detalle inline.
   const habituales = useMemo(() => {
@@ -88,10 +101,25 @@ export default function Clientes() {
       </header>
 
       <div className="mb-3 space-y-2">
-        <label className="relative block sm:max-w-sm">
-          <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-charcoal-300" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, razón social, RUT o dirección" className="field h-10 text-sm pl-9 w-full" />
-        </label>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <label className="relative block sm:max-w-sm flex-1">
+            <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-charcoal-300" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, razón social, RUT o dirección" className="field h-10 text-sm pl-9 pr-9 w-full" type="search" enterKeyHint="search" />
+            {q && <button type="button" onClick={() => setQ('')} className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 text-charcoal-300 hover:text-charcoal-700 text-lg" aria-label="Borrar búsqueda">×</button>}
+          </label>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} disabled={!!q.trim()} className="field h-10 text-sm sm:w-auto" aria-label="Ordenar clientes" title={q.trim() ? 'Con búsqueda, lo más parecido primero' : undefined}>
+              {(Object.keys(SORT_LABEL) as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+            </select>
+            {filter !== 'cartera' && (
+              <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} className="field h-10 text-sm sm:w-auto" aria-label="Filtrar por vendedor">
+                <option value="">Todos los vendedores</option>
+                <option value="-">Sin vendedor</option>
+                {sellers.map((u) => <option key={u.uid} value={u.uid}>{u.displayName}</option>)}
+              </select>
+            )}
+          </div>
+        </div>
         <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
           <Chip active={filter === 'todos'} onClick={() => setFilter('todos')}>Todos</Chip>
           <Chip active={filter === 'cartera'} onClick={() => setFilter('cartera')}>Mi cartera</Chip>
@@ -113,9 +141,12 @@ export default function Clientes() {
           { key: 'name', label: 'Cliente', mobile: true, render: (r) => {
             const c = byId.get(r.id);
             return (
-              <div className="min-w-0">
-                <Link to={`/clientes/${r.id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-charcoal-900 hover:text-brass-700">{r.name}</Link>
+              // Ancho acotado en el teléfono: sin esto una razón social larga
+              // empujaba «Ventas 90 d» fuera de la pantalla.
+              <div className="min-w-0 max-w-[calc(100vw-10rem)] md:max-w-xs">
+                <Link to={`/clientes/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-semibold text-charcoal-900 hover:text-brass-700">{r.name}</Link>
                 <p className="text-[11px] text-charcoal-300 truncate">{c?.rut ?? 'Sin RUT'}{c?.fantasyName && c.fantasyName !== c.name ? ` · ${c.name}` : ''}</p>
+                <p className="md:hidden text-[11px] text-charcoal-500 truncate">{r.owner !== '—' ? r.owner : 'Sin vendedor'} · {r.lastDate ? (r.daysSince ? `último pedido hace ${r.daysSince} d` : 'pidió hoy') : 'sin pedidos'}</p>
                 <span className="md:hidden mt-1 flex flex-wrap gap-1"><HealthPills r={r} /></span>
               </div>
             );

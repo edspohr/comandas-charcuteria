@@ -176,9 +176,11 @@ export async function pullPricesFromBsale(products: Product[], map: CatalogMapEn
       if (price == null) return f;
       const byKg = f.unit === 'kg' || f.formatId === 'pieza' || f.pricePerKgCLP != null;
       const current = byKg ? f.pricePerKgCLP : f.priceCLP;
-      if (current === price) return f;
+      // Un granel derivado que ya tiene variante cruzada deja de ser derivado.
+      const { derived, ...rest } = f;
+      if (current === price && !derived) return f;
       touched = true; changed++;
-      return byKg ? { ...f, pricePerKgCLP: price } : { ...f, priceCLP: price };
+      return byKg ? { ...rest, pricePerKgCLP: price } : { ...rest, priceCLP: price };
     });
     if (touched) b.update(doc(db, 'products', p.id), { formats });
   }

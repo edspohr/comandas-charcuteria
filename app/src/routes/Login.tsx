@@ -258,7 +258,7 @@ function LoginCard({ onPin }: { onPin: () => void }) {
 // ---------- Cómo viaja un pedido ----------
 
 const STEPS: Array<{ who: string; title: string; text: string }> = [
-  { who: 'Vendedor', title: 'Toma el pedido', text: 'Cliente, productos, fecha y horario en que el cliente recibe, viendo el stock disponible. Lo confirma con su PIN. Si falta producto, la app avisa a producción.' },
+  { who: 'Vendedor', title: 'Toma el pedido', text: 'Cliente, productos (los habituales del cliente primero, y todos también a granel por kilo), fecha y horario en que el cliente recibe, viendo el stock disponible. Lo confirma con su PIN. Si falta producto, la app avisa a producción.' },
   { who: 'Producción', title: 'Produce lo que falta', text: 'Ve lo que esperan los pedidos de hoy y los próximos días. Carga lo producido con una foto de la planilla o a mano, y entra a Bsale como recepción.' },
   { who: 'Despacho', title: 'Arma con peso real', text: 'Toma los pedidos por hora de entrega, registra lo que realmente se empacó y rotula las muestras.' },
   { who: 'Administración', title: 'Factura en el POS', text: 'Emite en Bsale con los pesos del armado. Comandas sugiere el documento de cada pedido y la oficina lo confirma con su PIN.' },
@@ -297,8 +297,8 @@ const AREAS: Array<{ title: string; intro: string; features: Feature[] }> = [
       { icon: <IconPhone />, title: 'Pedido en 4 pasos', text: 'Cliente, productos, entrega y confirmar, con una mano desde el teléfono. Se puede modificar hasta facturar y armado lo ve destacado en naranja. Horario de recepción obligatorio (una hora, un rango o una nota), «Repetir último pedido» para los habituales y condiciones especiales (precio, plazo, despacho) que Ciro aprueba antes de armar.' },
       { icon: <IconSpark />, title: 'Pedido IA', text: 'Pegue el mensaje de WhatsApp del cliente y la app lo convierte en pedido: productos, formatos, cantidades, muestras y datos del cliente. Usted revisa y confirma.' },
       { icon: <IconGift />, title: 'Muestras con seguimiento', text: 'Se agregan al pedido o salen solas, como consumo interno en Bsale. A los 7 días la app pide la opinión del cliente y mide cuántas terminan en venta a 60 días.' },
-      { icon: <IconTarget />, title: 'Oportunidades', text: 'Ciro asigna visitas o las carga desde el informe de venta cruzada. Cada ejecutivo tiene su agenda del día: registra visitas, crea muestras y pedidos ligados, posterga con fecha o pierde con motivo. Ciro también puede dictarlas con un audio: la app las ordena y él confirma. Un globo en el menú y un aviso al entrar le recuerdan lo nuevo, lo vencido y lo que vence hoy o mañana. Se gana sola cuando el pedido se factura.' },
-      { icon: <IconUsers />, title: 'Clientes y cartera', text: 'Ficha con historial, ritmo de compra y salud del cliente (activo, en riesgo, perdido). Un cliente nuevo se crea desde el pedido y se registra en Bsale con sus datos tributarios.' },
+      { icon: <IconTarget />, title: 'Oportunidades', text: 'Ciro asigna visitas o las carga desde el informe de venta cruzada. Cada ejecutivo tiene su agenda del día: registra visitas, crea muestras y pedidos ligados, posterga con fecha o pierde con motivo. Ciro también puede dictarlas con un audio o escribirlas: la app las ordena, aunque no haya señal para la IA, y él confirma. Un globo en el menú y un aviso al entrar le recuerdan lo nuevo, lo vencido y lo que vence hoy o mañana. Se gana sola cuando el pedido se factura.' },
+      { icon: <IconUsers />, title: 'Clientes y cartera', text: 'Listado ordenable por ventas, nombre, último pedido o días sin pedir, y filtrable por vendedor. Ficha con historial, ritmo de compra y salud del cliente (activo, en riesgo, perdido). Un cliente nuevo se crea desde el pedido y se registra en Bsale con sus datos tributarios.' },
     ],
   },
   {

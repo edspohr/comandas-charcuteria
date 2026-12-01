@@ -1,4 +1,5 @@
 import { usualFormats } from '@/domain/usualFormats';
+import { sortFormats } from '@/domain/bulkFormats';
 import { withDraftFormats } from '@/domain/orderDraft';
 import { stockForSource, type StockSource } from '@/domain/stockSource';
 import { Backdrop, SHEET_ACTIONS, SHEET_PANEL } from '@/components/ui/Sheet';
@@ -118,6 +119,15 @@ export default function NuevoPedido() {
   const lastOrder = useLastOrderForClient(uid, draft.clientId);
   const clientHistory = useClientOrders(draft.clientId);
   const preferred = useMemo(() => usualFormats(clientHistory.orders, products), [clientHistory.orders, products]);
+  // Habituales del cliente: lo que más pide, primero (acceso de un toque).
+  const habitual = useMemo(() => {
+    const times = new Map<string, number>();
+    for (const o of clientHistory.orders) {
+      if (o.deleted || o.status === 'anulado') continue;
+      for (const id of new Set(o.lines.filter((l) => !l.sample).map((l) => l.productId))) times.set(id, (times.get(id) ?? 0) + 1);
+    }
+    return [...times.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  }, [clientHistory.orders]);
 
   // «Muestras o pedido» desde una oportunidad: trae el cliente y la liga.
   const [params, setParams] = useSearchParams();
@@ -258,6 +268,7 @@ export default function NuevoPedido() {
           onNext={() => goto(3)}
           onBack={() => goto(1)}
           preferred={preferred}
+          habitual={habitual}
           lastOrder={lastOrder}
           onRepeat={lastOrder ? () => {
             update('lines', lastOrder.lines.filter((l) => !l.sample).map((l) => ({
@@ -452,7 +463,7 @@ function StepCliente({
 // ---------- Step 2: Productos ----------
 
 function StepProductos({
-  products, stock, lines, onLines, onNext, onBack, lastOrder, onRepeat, preferred,
+  products, stock, lines, onLines, onNext, onBack, lastOrder, onRepeat, preferred, habitual = [],
 }: {
   products: Product[];
   stock: Map<string, StockDoc>;
@@ -461,15 +472,26 @@ function StepProductos({
   onNext: () => void;
   onBack: () => void;
   preferred: Map<string, { formatId: string; date: number }>;
+  habitual?: string[];
   lastOrder: import('@/domain/types').Order | null;
   onRepeat?: () => void;
 }) {
   const [openProductId, setOpenProductId] = useState<string | null>(null);
   const [sampleOpen, setSampleOpen] = useState(false);
   const [q, setQ] = useState('');
-  const active = products.filter(isSellable);
-  const nq = normText(q.trim());
-  const shown = nq ? active.filter((p) => normText(`${p.name} ${(p.aliases ?? []).join(' ')} ${p.formats.map(f => f.label).join(' ')}`).includes(nq)) : active;
+  const [cat, setCat] = useState<string | null>(null);
+  const active = useMemo(() => products.filter(isSellable), [products]);
+  // Búsqueda por palabras, en cualquier orden («serrano granel», «coppa 100»).
+  const tokens = normText(q.trim()).split(/\s+/).filter(Boolean);
+  const nq = tokens.join(' ');
+  const shown = tokens.length
+    ? active.filter((p) => { const hay = normText(`${p.name} ${(p.aliases ?? []).join(' ')} ${p.formats.map(f => f.label).join(' ')}`); return tokens.every((t) => hay.includes(t)); })
+    : cat ? active.filter((p) => commercialCategory(p.name, p.category) === cat) : active;
+  const categories = useMemo(() => [...new Set(active.map((p) => commercialCategory(p.name, p.category)))].sort((a, b) => categoryOrder(a) - categoryOrder(b)), [active]);
+  const habitualProducts = useMemo(() => {
+    const byId = new Map(active.map((p) => [p.id, p]));
+    return habitual.map((id) => byId.get(id)).filter((p): p is Product => !!p).slice(0, 12);
+  }, [habitual, active]);
   const showRepeat = !!(lastOrder && onRepeat && lines.length === 0);
 
   function addOrUpdate(product: Product, format: ProductFormat, qty: number, notes?: string) {
@@ -508,8 +530,33 @@ function StepProductos({
 
       <div className="relative">
         <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-charcoal-300" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto (ej.: jamón, coppa)" className="field h-11 pl-9 text-base" aria-label="Buscar producto" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && shown.length > 0) { e.preventDefault(); setOpenProductId(shown[0].id); } }}
+          placeholder="Buscar producto (ej.: jamón, coppa)"
+          enterKeyHint="go"
+          className="field h-11 pl-9 pr-9 text-base"
+          aria-label="Buscar producto"
+        />
+        {q && <button type="button" onClick={() => setQ('')} className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 text-charcoal-300 hover:text-charcoal-700 text-lg" aria-label="Borrar búsqueda">×</button>}
       </div>
+
+      {!nq && habitualProducts.length > 0 && (
+        <div>
+          <p className="eyebrow mb-2 px-0.5">Habituales de este cliente</p>
+          <div className="flex flex-wrap gap-1.5">
+            {habitualProducts.map((p) => <ProductChip key={p.id} p={p} lines={lines} open={openProductId === p.id} onOpen={setOpenProductId} hint={preferred.get(p.id) ? p.formats.find((f) => f.formatId === preferred.get(p.id)!.formatId)?.label : undefined} />)}
+          </div>
+        </div>
+      )}
+
+      {!nq && categories.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-0.5" role="tablist" aria-label="Familias">
+          <CatChip active={cat === null} onClick={() => setCat(null)}>Todos</CatChip>
+          {categories.map((c) => <CatChip key={c} active={cat === c} onClick={() => setCat(cat === c ? null : c)}>{categoryLabel(c)}</CatChip>)}
+        </div>
+      )}
 
       <ProductGrid products={shown} lines={lines} openId={openProductId} onOpen={setOpenProductId} />
       {nq && shown.length === 0 && <p className="text-sm text-charcoal-300">Sin productos que coincidan con «{q.trim()}».</p>}
@@ -574,30 +621,41 @@ function ProductGrid({ products, lines, openId, onOpen }: { products: Product[];
         <div key={cat}>
           <p className="eyebrow mb-2 px-0.5">{categoryLabel(cat)}</p>
           <div className="flex flex-wrap gap-1.5">
-            {list.map((p) => {
-              const has = lines.some((l) => !l.sample && l.productId === p.id);
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => onOpen(p.id)}
-                  className={
-                    'rounded-md border px-3 py-1.5 text-sm transition ' +
-                    (openId === p.id
-                      ? 'bg-charcoal-900 text-cream-50 border-charcoal-900'
-                      : has
-                        ? 'bg-brass-50 border-brass-300 text-brass-700'
-                        : 'bg-white border-charcoal-200 text-charcoal-700 hover:border-charcoal-300')
-                  }
-                >
-                  {p.name}
-                  {has && <span className="ml-1.5 text-[10px]">✓</span>}
-                </button>
-              );
-            })}
+            {list.map((p) => <ProductChip key={p.id} p={p} lines={lines} open={openId === p.id} onOpen={onOpen} />)}
           </div>
         </div>
       ))}
     </div>
+  );
+}
+
+function ProductChip({ p, lines, open, onOpen, hint }: { p: Product; lines: DraftLine[]; open: boolean; onOpen: (id: string) => void; hint?: string }) {
+  const n = lines.filter((l) => !l.sample && l.productId === p.id).length;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(p.id)}
+      className={
+        'rounded-md border px-3 py-2 text-sm text-left transition min-h-[40px] ' +
+        (open
+          ? 'bg-charcoal-900 text-cream-50 border-charcoal-900'
+          : n
+            ? 'bg-brass-50 border-brass-300 text-brass-700'
+            : 'bg-white border-charcoal-200 text-charcoal-700 hover:border-charcoal-300')
+      }
+    >
+      {p.name}
+      {hint && <span className="block text-[10px] uppercase tracking-display text-charcoal-300">{hint}</span>}
+      {n > 0 && <span className="ml-1.5 text-[10px]">✓{n > 1 ? ` ${n}` : ''}</span>}
+    </button>
+  );
+}
+
+function CatChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} className={'shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] uppercase tracking-display font-medium border transition ' + (active ? 'bg-charcoal-900 border-charcoal-900 text-cream-50' : 'bg-white border-charcoal-200 text-charcoal-500 hover:border-charcoal-300')}>
+      {children}
+    </button>
   );
 }
 
@@ -636,7 +694,7 @@ function FormatPicker({
         <button onClick={onClose} className="text-charcoal-300 hover:text-charcoal-700 text-xl w-8 h-8 flex items-center justify-center" aria-label="Cerrar">×</button>
       </div>
       <ul className="space-y-4">
-        {[...product.formats].sort((a, b) => Number(b.formatId === preferred?.formatId) - Number(a.formatId === preferred?.formatId)).map((fmt) => {
+        {sortFormats(product.formats, preferred?.formatId).map((fmt) => {
           const av = availableFor(stock, product.id, fmt.formatId);
           const current = pending[fmt.formatId] ?? { qty: 0, notes: '' };
           const sem = semaphore(av, current.qty || 1);
@@ -648,9 +706,10 @@ function FormatPicker({
                   {fmt.formatId === preferred?.formatId && <span className="block text-xs text-emerald-700">Último formato pedido por este cliente · {new Date(preferred.date).toLocaleDateString('es-CL')}</span>}
                   {unitPriceLabel(fmt) && (
                     <span className="ml-2 text-[11px] uppercase tracking-display text-charcoal-500">
-                      {unitPriceLabel(fmt)}
+                      {fmt.derived ? `~${unitPriceLabel(fmt)} ref.` : unitPriceLabel(fmt)}
                     </span>
                   )}
+                  {fmt.derived && <span className="block text-[11px] text-charcoal-500">Por peso, laminado o trozo según la nota. Se produce a pedido.</span>}
                 </div>
                 <SemaphoreBadge level={sem} note={`Disponible ${formatQty(av, fmt.unit)}`} />
               </div>
@@ -659,7 +718,7 @@ function FormatPicker({
                 onChange={(qty) => setPending((s) => ({ ...s, [fmt.formatId]: { ...current, qty } }))}
                 step={fmt.unit === 'kg' ? 0.5 : 1}
                 decimals={fmt.unit === 'kg' ? 2 : 0}
-                quick={fmt.unit === 'kg' ? [0.5, 1, 5] : [1, 5, 10]}
+                quick={fmt.unit === 'kg' ? [0.5, 1, 2, 5] : [1, 5, 10]}
               />
               {current.qty > 0 && computeLineSubtotal(fmt, current.qty) != null && (
                 <p className="mt-2 text-xs text-charcoal-500">

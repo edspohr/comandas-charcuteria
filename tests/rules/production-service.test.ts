@@ -39,6 +39,14 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('elaboraciones atómicas e
     expect((await db.collection('supplyMovements').get()).size).toBe(2);
     await expect(closeBatch(db, 'a', [{ productId: 'jamon', formatId: 'kg', qty: 3, outputKg: 3 }], user)).rejects.toThrow('anulada');
   });
+  it('acepta el granel derivado de un producto sin granel guardado, pero no en uno que ya tiene', async () => {
+    await db.doc('products/coppa').set({ name: 'Coppa', active: true, formats: [{ formatId: 'sachet-100g', label: 'Sachet 100 g', unit: 'unidad', grams: 100 }] });
+    await startBatch(db, 'a', 'Laminado', [{ supplyId: 'carne', qty: 2 }], user);
+    await closeBatch(db, 'a', [{ productId: 'coppa', formatId: 'granel-kg', qty: 1.5, outputKg: 1.5 }], user);
+    expect((await db.collection('productionLog').get()).docs[0].get('lines')[0]).toMatchObject({ formatId: 'granel-kg', unit: 'kg', formatLabel: 'Granel (kg)' });
+    await startBatch(db, 'b', 'Laminado', [{ supplyId: 'carne', qty: 2 }], user);
+    await expect(closeBatch(db, 'b', [{ productId: 'jamon', formatId: 'granel-kg', qty: 1, outputKg: 1 }], user)).rejects.toThrow('no vigente');
+  });
   it('un cierre inválido no termina el proceso ni genera stock', async () => {
     await startBatch(db, 'a', 'Cocción', [{ supplyId: 'carne', qty: 4 }], user);
     await expect(closeBatch(db, 'a', [{ productId: 'jamon', formatId: 'kg', qty: 3, outputKg: 20 }], user)).rejects.toThrow('no coinciden');

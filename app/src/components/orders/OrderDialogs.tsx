@@ -21,9 +21,10 @@ import type { BsaleDocument } from '@/integrations/bsale/BsaleClient';
 // Shared action dialogs for the kanban and the detail screens. Each one owns
 // its own busy/error state and calls the data layer directly.
 
-export function ModalShell({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+// lockBackdrop: un toque fuera del panel no lo cierra (grabando, leyendo).
+export function ModalShell({ title, eyebrow, onClose, children, wide, lockBackdrop }: { title: string; eyebrow: string; onClose: () => void; children: React.ReactNode; wide?: boolean; lockBackdrop?: boolean }) {
   return (
-    <Backdrop onClose={onClose} label={title}>
+    <Backdrop onClose={lockBackdrop ? undefined : onClose} label={title}>
       <div
         className={`${wide ? 'max-w-2xl' : 'max-w-md'} ${SHEET_PANEL}`}
         onClick={(e) => e.stopPropagation()}

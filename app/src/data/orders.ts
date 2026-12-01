@@ -1,3 +1,4 @@
+import { withBulkFormat } from '@/domain/bulkFormats';
 import { httpsCallable } from 'firebase/functions';
 import { withPin } from './pin';
 import { reserveField, sourceStock, sourceAvailable, type StockSource } from '@/domain/stockSource';
@@ -125,7 +126,7 @@ export async function createOrder(
     const catalog = new Map<string, Product>();
     for (const id of missingProducts) {
       const snap = await tx.get(doc(db, 'products', id));
-      if (snap.exists()) catalog.set(id, snap.data() as Product);
+      if (snap.exists()) catalog.set(id, withBulkFormat(snap.data() as Product));
     }
     const oppRef = input.opportunityId ? doc(db, 'opportunities', input.opportunityId) : null;
     const opp = oppRef ? ((await tx.get(oppRef)).data() as Opportunity | undefined) : undefined;

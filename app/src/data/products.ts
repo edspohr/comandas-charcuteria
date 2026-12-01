@@ -3,6 +3,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase';
 import { describeFirestoreError } from '@/lib/errors';
 import type { Product } from '@/domain/types';
+import { withBulkFormat } from '@/domain/bulkFormats';
 
 export function useProducts(): { products: Product[]; loading: boolean; error: string | null } {
   const [products, setProducts] = useState<Product[]>([]);
@@ -14,7 +15,8 @@ export function useProducts(): { products: Product[]; loading: boolean; error: s
       collection(db, 'products'),
       (snap) => {
         const list: Product[] = [];
-        snap.forEach((d) => list.push(d.data() as Product));
+        // Granel por peso para todos los productos (domain/bulkFormats.ts).
+        snap.forEach((d) => list.push(withBulkFormat(d.data() as Product)));
         list.sort((a, b) => a.name.localeCompare(b.name, 'es'));
         setProducts(list);
         setError(null);

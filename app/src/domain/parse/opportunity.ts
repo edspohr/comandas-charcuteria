@@ -1,6 +1,6 @@
 import { getAI, getGenerativeModel, Schema, VertexAIBackend } from '@firebase/ai';
 import { app } from '@/data/firebase';
-import type { NextActionType } from '@/domain/opportunities';
+import type { DictatedOpportunity } from './opportunityTypes';
 
 // Oportunidad dictada (Fase 5, visita del 05-11): Ciro graba un audio
 // («quiero que Rafael visite al Bistró Ñuñoa el jueves por el guanciale») y
@@ -12,17 +12,7 @@ const REGION = 'us-central1';
 const MODEL_NAME = 'gemini-2.5-flash';
 const TIMEOUT_MS = 45000;
 
-export interface DictatedOpportunity {
-  transcript: string;
-  ownerName: string | null;
-  clientName: string | null;
-  clientRut: string | null;
-  title: string | null;
-  products: string[];
-  actionType: NextActionType | null;
-  date: string | null;     // YYYY-MM-DD
-  notes: string | null;
-}
+export type { DictatedOpportunity } from './opportunityTypes';
 
 let cached: ReturnType<typeof getGenerativeModel> | null = null;
 function model() {

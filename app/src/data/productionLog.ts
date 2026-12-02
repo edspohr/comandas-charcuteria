@@ -1,14 +1,16 @@
 import { batchCall } from './productionBatches';
 import { useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, orderBy, query, setDoc, updateDoc, where } from 'firebase/firestore';
-import { db } from './firebase';
-import { confirmPin, PinCancelled } from './pin';
+import { collection, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import { auth, db } from './firebase';
+import { PinCancelled } from './pin';
 import { callableMessage } from './userAdmin';
-import { bsaleWritesOn, registerProduction, type BsaleWriteOutcome } from './bsaleOps';
+import { isRealBsale } from '@/integrations/bsale/client';
+import { registerProduction } from './bsaleOps';
 
-// Bitácora de producción cargada desde Comandas (productionLog/{id}). Queda
-// siempre, aunque las escrituras hacia Bsale estén apagadas: así la oficina
-// ve qué falta cargar en Bsale y Producción ve lo que ya registró.
+// Bitácora de producción (productionLog/{id}). Desde el 02-12 la escribe
+// siempre el servidor: las elaboraciones al cerrarse y la carga directa
+// (planilla, foto o a mano) con productionLoadDirect, en una transacción.
+// El envío a Bsale va aparte (productionSendToBsale), con un único intento.
 
 export interface ProductionLine { productId: string; formatId: string; productName: string; formatLabel: string; unit: 'g' | 'kg' | 'unidad'; qty: number }
 
@@ -18,52 +20,42 @@ export interface ProductionLine { productId: string; formatId: string; productNa
 export type ProductionBsaleStatus = 'ok' | 'simulado' | 'por_cargar' | 'cargado_manual' | 'enviando' | 'revisar';
 
 export interface ProductionEntry {
-  batchId?: string;
+  batchId?: string; direct?: boolean;
   id: string; at: number; by: string; byName: string;
   lines: ProductionLine[]; note?: string; source: 'foto' | 'texto' | 'manual';
   bsaleStatus: ProductionBsaleStatus; bsaleMarkedBy?: string; bsaleMarkedAt?: number;
-  // Bsale rechazó la recepción (p. ej. producto sin cruce): queda por cargar.
+  // Bsale rechazó la recepción (p. ej. producto sin cruce): queda por revisar.
   bsaleError?: string;
 }
 
-export interface LoadResult { entry: ProductionEntry; outcome: BsaleWriteOutcome | null }
+export interface LoadResult { text: string; warn: boolean }
 
-// Carga la producción: PIN → Bsale (si las escrituras están activas) → bitácora.
-export async function loadProduction(lines: ProductionLine[], user: { uid: string; name: string }, source: ProductionEntry['source'], note?: string): Promise<LoadResult> {
+// Carga directa: PIN → bitácora en el servidor → envío a Bsale. opId lo genera
+// el formulario y se conserva mientras esté abierto: si la conexión se corta y
+// se vuelve a confirmar, no se registra dos veces.
+export async function loadProduction(opId: string, lines: ProductionLine[], source: ProductionEntry['source'], note?: string): Promise<LoadResult> {
   const valid = lines.filter((l) => l.productId && l.formatId && l.qty > 0);
   if (valid.length === 0) throw new Error('No hay cantidades para cargar.');
-  await confirmPin('registrar_produccion', `Cargar producción: ${valid.length} línea${valid.length === 1 ? '' : 's'}`);
-  let outcome: BsaleWriteOutcome | null = null;
-  let bsaleStatus: ProductionBsaleStatus;
-  let bsaleError: string | undefined;
-  const writesOn = await bsaleWritesOn();
-  if (writesOn) {
-    // Lo producido no se pierde si Bsale lo rechaza: queda «por cargar» con
-    // el motivo y la oficina lo ve en Pendiente en Bsale.
-    try {
-      outcome = await registerProduction(valid.map((l) => ({ productId: l.productId, formatId: l.formatId, qty: l.qty })), user.uid, note);
-      bsaleStatus = outcome.dryRun ? 'simulado' : 'ok';
-    } catch (e) {
-      if (e instanceof PinCancelled) throw e;
-      bsaleStatus = 'por_cargar';
-      bsaleError = callableMessage(e);
-    }
-  } else {
-    bsaleStatus = 'por_cargar';
+  const n = valid.length;
+  const { entryId } = await batchCall<{ entryId: string }>('productionLoadDirect', `Cargar producción: ${n} línea${n === 1 ? '' : 's'}`,
+    { id: opId, source, note, lines: valid.map((l) => ({ productId: l.productId, formatId: l.formatId, qty: l.qty })) });
+  const what = `Producción cargada: ${n} línea${n === 1 ? '' : 's'}`;
+  // Demo/staging con Bsale simulado: el stock simulado se mueve en la app.
+  if (!isRealBsale) {
+    await registerProduction(valid.map((l) => ({ productId: l.productId, formatId: l.formatId, qty: l.qty })), auth.currentUser?.uid ?? '', note);
+    return { text: `${what} (Bsale simulado).`, warn: false };
   }
-  const ref = doc(collection(db, 'productionLog'));
-  const entry: ProductionEntry = {
-    id: ref.id, at: Date.now(), by: user.uid, byName: user.name, lines: valid, source, bsaleStatus,
-    ...(note ? { note } : {}),
-    ...(bsaleError ? { bsaleError } : {}),
-  };
-  await setDoc(ref, entry);
-  return { entry, outcome };
+  try {
+    const r = await batchCall<{ status: string; message: string }>('productionSendToBsale', 'Cargar producción en Bsale', { entryId });
+    return { text: `${what}. ${r.message}`, warn: r.status === 'revisar' || r.status === 'consultar' };
+  } catch (e) {
+    if (e instanceof PinCancelled) return { text: `${what} en Comandas. No se envió a Bsale: queda en Pendiente en Bsale.`, warn: true };
+    return { text: `${what} en Comandas. El envío a Bsale no se confirmó (${callableMessage(e)}); revise Pendiente en Bsale.`, warn: true };
+  }
 }
 
-export async function markLoadedInBsale(id: string, uid: string) {
-  if (id.startsWith('batch_')) { await batchCall('productionMarkManual', 'Confirmar carga manual en Bsale', { entryId: id }); return; }
-  await updateDoc(doc(db, 'productionLog', id), { bsaleStatus: 'cargado_manual', bsaleMarkedBy: uid, bsaleMarkedAt: Date.now() });
+export async function markLoadedInBsale(id: string) {
+  await batchCall('productionMarkManual', 'Confirmar carga manual en Bsale', { entryId: id });
 }
 
 export function useProductionLog(sinceMs: number): { entries: ProductionEntry[]; loading: boolean } {
@@ -74,14 +66,4 @@ export function useProductionLog(sinceMs: number): { entries: ProductionEntry[];
     () => setState({ entries: [], loading: false }),
   ), [sinceMs]);
   return state;
-}
-
-export function loadResultText(r: LoadResult): string {
-  const n = r.entry.lines.length;
-  const what = `Producción cargada: ${n} línea${n === 1 ? '' : 's'}`;
-  if (r.entry.bsaleError) return `${what} en Comandas, pero Bsale no la recibió: ${r.entry.bsaleError} Avise a la oficina; queda en Pendiente en Bsale.`;
-  if (r.entry.bsaleStatus === 'por_cargar') return `${what}. Quedó registrada en Comandas; la oficina la carga en Bsale y el stock se actualiza con la sincronización.`;
-  if (r.entry.bsaleStatus === 'simulado') return `${what}. Bsale está en simulacro: quedó en la bitácora sin enviarse.`;
-  const s = r.outcome?.summary;
-  return `${what} en Bsale.` + (s && s.absorbed > 0 ? ` Se asignaron ${s.absorbed} u/kg a pedidos que esperaban.` : '') + (s && s.promoted.length > 0 ? ` Pedidos listos para armar: ${s.promoted.join(', ')}.` : '');
 }

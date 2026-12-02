@@ -4,10 +4,10 @@ Actualizado al 03-11-2026, versión 1.0. Prioridad: **Alta** = riesgo de datos o
 
 | ID | Prioridad | Tema | Resumen |
 |---|---|---|---|
-| DT-01 | Alta | Seguridad | El PIN de acciones en la app no lo exigen las reglas de Firestore |
+| DT-01 | Alta | Seguridad | El PIN de acciones en la app no lo exigen las reglas de Firestore (producción e insumos ya lo validan en el servidor desde el 16 y el 02-12) |
 | DT-02 | Media | Mantención | Matriz de permisos triplicada a mano |
 | DT-03 | Media | Consistencia | Reasignación FIFO implementada en cliente y servidor |
-| DT-04 | Media | Consistencia | Bitácora de producción no atómica con la recepción en Bsale |
+| DT-04 | ~~Media~~ Resuelta 02-12 | Consistencia | Bitácora de producción no atómica con la recepción en Bsale |
 | DT-05 | Baja | Operación | Traslados hechos con escrituras apagadas no aparecen en Pendiente en Bsale (resto resuelto 03-11) |
 | DT-06 | Media | Producto | Dos definiciones de salud de cliente |
 | DT-07 | Alta | Datos | Calidad del dato en Bsale (precios $0, stock absurdo, variantes sin cruce, 119 clientes sin vínculo) |
@@ -35,7 +35,10 @@ En anular, vincular, enviar pedido, cargar producción con Bsale apagado, despac
 `absorbAllPending` (servidor, modo real) y `absorbPendingForKey` (cliente, modo simulado y sincronización manual) implementan lo mismo. La versión del cliente lee los pedidos candidatos fuera de la transacción.
 **Propuesta:** una sola implementación en el servidor; en modo simulado, llamar a la misma función contra el emulador.
 
-### DT-04 · Bitácora de producción no atómica · Media
+### DT-04 · Bitácora de producción no atómica · Resuelta el 02-12
+**02-12:** la carga directa la escribe el servidor (`productionLoadDirect`) en una transacción con reintento idempotente; el envío a Bsale es un único intento aparte (`productionSendToBsale`), igual que las elaboraciones. Las reglas ya no permiten crear ni modificar `productionLog` desde el navegador.
+
+Situación original:
 `loadProduction` primero llama a `bsaleReceiveProduction` y después escribe `productionLog` desde el cliente. Si se corta la conexión entre ambos pasos, Bsale tiene la recepción y Comandas no la muestra. Al revés no pasa, porque la bitácora se escribe al final.
 **Propuesta:** que `bsaleReceiveProduction` escriba la bitácora en el servidor (con `bsale/writes/log` como referencia) y que el cliente solo la escriba cuando Bsale está apagado.
 

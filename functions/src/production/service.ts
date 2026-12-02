@@ -72,6 +72,49 @@ export async function cancelBatch(db: Firestore, id: string, uid: string) {
     tx.update(ref, { status: 'anulada', cancelledAt: at, cancelledBy: uid });
   });
 }
+type RawLine = { productId: string; formatId: string; qty: number };
+// Valida productos y formatos vigentes y arma las líneas con nombre y unidad
+// del catálogo (no del navegador). outputKg solo existe en elaboraciones.
+async function readLines(tx: FirebaseFirestore.Transaction, db: Firestore, raw: unknown) {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 40) throw new HttpsError('invalid-argument', 'Registre entre 1 y 40 productos.');
+  const out: Array<{ productId: string; formatId: string; qty: number; productName: string; formatLabel: string; unit: 'g' | 'kg' | 'unidad' }> = [];
+  const seen = new Set<string>();
+  for (const l of raw as RawLine[]) {
+    validId(l?.productId); validId(l?.formatId);
+    const key = `${l.productId}__${l.formatId}`;
+    if (seen.has(key) || !Number.isFinite(l.qty) || l.qty <= 0 || l.qty > 1e6) throw new HttpsError('invalid-argument', 'Revise las cantidades, sin repetir formatos.');
+    seen.add(key);
+    const p = await tx.get(db.doc(`products/${l.productId}`));
+    const formats: Array<{ formatId: string; label: string; unit: 'g' | 'kg' | 'unidad' }> = p.get('formats') ?? [];
+    const f = resolveFormat(formats, l.formatId);
+    if (!p.exists || !p.get('active') || p.get('discontinued') || !f) throw new HttpsError('invalid-argument', 'Producto o formato no vigente.');
+    if (f.unit === 'unidad' && !Number.isInteger(l.qty)) throw new HttpsError('invalid-argument', 'Las unidades deben ser enteras.');
+    out.push({ productId: l.productId, formatId: l.formatId, qty: l.qty, productName: p.get('name'), formatLabel: f.label, unit: f.unit });
+  }
+  return out;
+}
+
+// Carga directa de producto terminado, sin consumo de insumos (planilla, foto
+// o a mano). Antes la escribía el navegador; desde el 02-12 la escribe el
+// servidor en una transacción: el reintento con el mismo id no duplica, y el
+// envío a Bsale va aparte con un único intento (sendProductionEntry).
+export async function loadDirect(db: Firestore, id: string, raw: unknown, source: unknown, note: unknown, user: { uid: string; name: string }) {
+  const entryId = `direct_${validId(id)}`;
+  const src = source === 'foto' || source === 'texto' ? source : 'manual';
+  const ref = db.doc(`productionLog/${entryId}`);
+  return db.runTransaction(async tx => {
+    const prev = await tx.get(ref);
+    if (prev.exists) {
+      if (prev.get('by') !== user.uid) throw new HttpsError('permission-denied', 'El identificador ya está en uso.');
+      return prev.data() as Record<string, unknown>;
+    }
+    const lines = await readLines(tx, db, raw);
+    const entry = { id: entryId, at: Date.now(), by: user.uid, byName: user.name, lines, source: src, direct: true, bsaleStatus: 'por_cargar', ...(typeof note === 'string' && note.trim() ? { note: note.trim().slice(0, 200) } : {}) };
+    tx.create(ref, entry);
+    return entry as Record<string, unknown>;
+  });
+}
+
 export async function closeBatch(db: Firestore, id: string, raw: Array<{ productId: string; formatId: string; qty: number; outputKg: number }>, user: { uid: string; name: string }) {
   const ref = db.doc(`productionBatches/${validId(id)}`);
   return db.runTransaction(async tx => {
@@ -105,26 +148,34 @@ export async function closeBatch(db: Firestore, id: string, raw: Array<{ product
   });
 }
 
-export async function sendBatchProduction(db: Firestore, entryId: string, uid: string, send: (entry: Record<string, any>) => Promise<{ logId: string }>, sync: () => Promise<unknown>) {
+// Envía a Bsale una carga de la bitácora (de una elaboración terminada o una
+// carga directa hecha en el servidor). Un solo intento: un resultado incierto
+// queda «revisar» y se concilia a mano, nunca se reenvía solo.
+export async function sendProductionEntry(db: Firestore, entryId: string, uid: string, send: (entry: Record<string, any>) => Promise<{ logId: string }>, sync: () => Promise<unknown>) {
   const ref = db.doc(`productionLog/${validId(entryId)}`);
   const entry = await db.runTransaction(async tx => {
     const snap = await tx.get(ref);
-    if (!snap.exists || !snap.get('batchId')) throw new HttpsError('not-found', 'Elaboración no encontrada.');
-    const batch = await tx.get(db.doc(`productionBatches/${validId(snap.get('batchId'))}`));
-    if (!batch.exists || batch.get('status') !== 'terminada' || batch.get('productionEntryId') !== entryId) throw new HttpsError('failed-precondition', 'La carga no corresponde a una elaboración terminada.');
+    if (!snap.exists || (!snap.get('batchId') && snap.get('direct') !== true)) throw new HttpsError('not-found', 'Carga de producción no encontrada.');
+    if (snap.get('batchId')) {
+      const batch = await tx.get(db.doc(`productionBatches/${validId(snap.get('batchId'))}`));
+      if (!batch.exists || batch.get('status') !== 'terminada' || batch.get('productionEntryId') !== entryId) throw new HttpsError('failed-precondition', 'La carga no corresponde a una elaboración terminada.');
+    }
     if (snap.get('bsaleStatus') !== 'por_cargar' || snap.get('bsaleAttemptAt')) return null;
     tx.update(ref, { bsaleStatus: 'enviando', bsaleAttemptAt: Date.now(), bsaleAttemptBy: uid });
     return snap.data()!;
   });
-  if (!entry) return { status: 'consultar', message: 'Esta elaboración ya fue enviada o tiene un envío en revisión. No se volvió a cargar.' };
+  if (!entry) return { status: 'consultar', message: 'Esta carga ya fue enviada o tiene un envío en revisión. No se volvió a cargar.' };
   try {
     const result = await send(entry);
     await ref.update({ bsaleStatus: 'ok', bsaleLogId: result.logId });
   } catch (e) {
     await ref.update({ bsaleStatus: 'revisar', bsaleError: (e as Error).message });
-    return { status: 'revisar', message: 'La elaboración quedó guardada. Revise Bsale antes de cargarla manualmente: el envío no se repetirá automáticamente.' };
+    return { status: 'revisar', message: 'La producción quedó guardada. Revise Bsale antes de cargarla manualmente: el envío no se repetirá automáticamente.' };
   }
   try { await sync(); }
   catch { return { status: 'ok', message: 'Producción recibida en Bsale. Falta actualizar el stock con Sincronizar.' }; }
   return { status: 'ok', message: 'Producción recibida en Bsale y stock actualizado.' };
 }
+
+// Nombre anterior, usado por las pruebas existentes.
+export const sendBatchProduction = sendProductionEntry;

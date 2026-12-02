@@ -10,7 +10,10 @@ import { useCurrentUser } from '@/data/auth';
 import { useProducts } from '@/data/products';
 import { useProduccionData, type DemandRow } from '@/data/produccion';
 import { syncStockFromBsale, useSyncState } from '@/data/stock';
-import { loadProduction, loadResultText, markLoadedInBsale, useProductionLog, type ProductionEntry, type ProductionLine } from '@/data/productionLog';
+import { PinCancelled } from '@/data/pin';
+import { callableMessage } from '@/data/userAdmin';
+import { FirebaseError } from 'firebase/app';
+import { loadProduction, markLoadedInBsale, useProductionLog, type ProductionEntry, type ProductionLine } from '@/data/productionLog';
 import { parseLocal, type ParsedLine } from '@/domain/parse/local';
 import { geminiEnabled, parseWithGemini } from '@/domain/parse/gemini';
 import { addDaysIso, formatDateLong, formatDateShort, formatQty, todayInSantiago } from '@/lib/format';
@@ -251,7 +254,7 @@ const STATUS_PILL: Record<ProductionEntry['bsaleStatus'], [string, 'ok' | 'warn'
 };
 const SOURCE: Record<ProductionEntry['source'], string> = { foto: 'foto', texto: 'texto', manual: 'a mano' };
 
-function ProductionHistory({ entries, startToday, canMark, uid }: { entries: ProductionEntry[]; startToday: number; canMark: boolean; uid: string }) {
+function ProductionHistory({ entries, startToday, canMark }: { entries: ProductionEntry[]; startToday: number; canMark: boolean; uid: string }) {
   const [showOld, setShowOld] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const today = entries.filter((e) => e.at >= startToday);
@@ -280,7 +283,7 @@ function ProductionHistory({ entries, startToday, canMark, uid }: { entries: Pro
                 </ul>
                 {e.note && <p className="text-[11px] text-charcoal-300 mt-1">{e.note}</p>}
                 {canMark && e.bsaleStatus === 'por_cargar' && (
-                  <Button size="sm" variant="secondary" className="mt-2" disabled={busy === e.id} onClick={async () => { setBusy(e.id); try { await markLoadedInBsale(e.id, uid); } finally { setBusy(null); } }}>Ya la cargué en Bsale</Button>
+                  <Button size="sm" variant="secondary" className="mt-2" disabled={busy === e.id} onClick={async () => { setBusy(e.id); try { await markLoadedInBsale(e.id); } finally { setBusy(null); } }}>Ya la cargué en Bsale</Button>
                 )}
               </li>
             );
@@ -344,7 +347,7 @@ function StockTable({ rows }: { rows: DemandRow[] }) {
 
 interface StockLine { productId: string; productName: string; formatId: string; formatLabel: string; unit: 'g' | 'kg' | 'unidad'; qty: number; raw: string; ok: boolean; }
 
-function ProduccionIA({ user, photo, onRetake, onClearPhoto, onDone }: { user: { uid: string; name: string }; photo: Photo | null; onRetake: () => void; onClearPhoto: () => void; onDone: (text: string, warn?: boolean) => void }) {
+function ProduccionIA({ photo, onRetake, onClearPhoto, onDone }: { user: { uid: string; name: string }; photo: Photo | null; onRetake: () => void; onClearPhoto: () => void; onDone: (text: string, warn?: boolean) => void }) {
   const { products } = useProducts();
   const [text, setText] = useState('');
   const [lines, setLines] = useState<StockLine[] | null>(null);
@@ -352,6 +355,7 @@ function ProduccionIA({ user, photo, onRetake, onClearPhoto, onDone }: { user: {
   const [aiFallback, setAiFallback] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [opId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
 
   const toLines = (parsed: ParsedLine[]): StockLine[] => parsed
@@ -399,9 +403,9 @@ function ProduccionIA({ user, photo, onRetake, onClearPhoto, onDone }: { user: {
     if (usable.length === 0) return;
     setBusy(true); setError(null);
     try {
-      const r = await loadProduction(usable.map((l) => ({ productId: l.productId, formatId: l.formatId, productName: l.productName, formatLabel: l.formatLabel, unit: l.unit, qty: l.qty })), user, photo ? 'foto' : 'texto', note.trim() || undefined);
-      onDone(loadResultText(r), !!r.entry.bsaleError);
-    } catch (e) { setError(describeFirestoreError(e)); setBusy(false); }
+      const r = await loadProduction(opId, usable.map((l) => ({ productId: l.productId, formatId: l.formatId, productName: l.productName, formatLabel: l.formatLabel, unit: l.unit, qty: l.qty })), photo ? 'foto' : 'texto', note.trim() || undefined);
+      onDone(r.text, r.warn);
+    } catch (e) { if (!(e instanceof PinCancelled)) setError(e instanceof FirebaseError && e.code.startsWith('functions/') ? callableMessage(e) : describeFirestoreError(e)); setBusy(false); }
   }
 
   return (
@@ -479,10 +483,11 @@ function ProduccionIA({ user, photo, onRetake, onClearPhoto, onDone }: { user: {
 
 interface Row { productId: string; formatId: string; qty: string }
 
-function RegistrarProduccion({ user, products, initial, suggestions, onDone }: { user: { uid: string; name: string }; products: Product[]; initial: ProductionLine[]; suggestions: ProductionLine[]; onDone: (text: string, warn?: boolean) => void }) {
+function RegistrarProduccion({ products, initial, suggestions, onDone }: { user: { uid: string; name: string }; products: Product[]; initial: ProductionLine[]; suggestions: ProductionLine[]; onDone: (text: string, warn?: boolean) => void }) {
   const active = useMemo(() => products.filter((p) => p.active && !p.discontinued).sort((a, b) => a.name.localeCompare(b.name, 'es')), [products]);
   const [rows, setRows] = useState<Row[]>(() => initial.length ? initial.map((l) => ({ productId: l.productId, formatId: l.formatId, qty: String(l.qty) })) : [{ productId: '', formatId: '', qty: '' }]);
   const [note, setNote] = useState('');
+  const [opId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -499,7 +504,7 @@ function RegistrarProduccion({ user, products, initial, suggestions, onDone }: {
 
   async function submit() {
     setBusy(true); setError(null);
-    try { const r = await loadProduction(lines, user, 'manual', note.trim() || undefined); onDone(loadResultText(r), !!r.entry.bsaleError); } catch (e) { setError(describeFirestoreError(e)); setBusy(false); }
+    try { const r = await loadProduction(opId, lines, 'manual', note.trim() || undefined); onDone(r.text, r.warn); } catch (e) { if (!(e instanceof PinCancelled)) setError(e instanceof FirebaseError && e.code.startsWith('functions/') ? callableMessage(e) : describeFirestoreError(e)); setBusy(false); }
   }
 
   return (

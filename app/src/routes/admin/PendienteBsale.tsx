@@ -121,8 +121,8 @@ export default function PendienteBsale() {
                   {e.lines.map((l, i) => <li key={i}><span className="font-semibold">{formatQty(l.qty, l.unit)}</span> {l.productName} <span className="text-charcoal-300 text-xs">· {l.formatLabel}</span></li>)}
                 </ul>
                 {e.bsaleStatus === 'enviando' && <p className="text-xs text-brass-700">Envío iniciado. Revise Bsale antes de cargar manualmente.</p>}
-                {e.batchId && canAct && writesOn && e.bsaleStatus === 'por_cargar' && <Button size="sm" className="mt-2 mr-2" disabled={busy != null} onClick={() => run(e.id, async () => { const result = await batchCall<{ message: string }>('productionSendToBsale', 'Enviar elaboración a Bsale', { entryId: e.id }); window.alert(result.message); })}>Enviar a Bsale</Button>}
-                {canAct && <Button size="sm" variant="secondary" className="mt-2" disabled={busy != null} onClick={() => run(e.id, () => markLoadedInBsale(e.id, uid))}>{busy === e.id ? '…' : 'Ya la cargué en Bsale'}</Button>}
+                {(e.batchId || e.direct) && canAct && writesOn && e.bsaleStatus === 'por_cargar' && <Button size="sm" className="mt-2 mr-2" disabled={busy != null} onClick={() => run(e.id, async () => { const result = await batchCall<{ message: string }>('productionSendToBsale', 'Enviar elaboración a Bsale', { entryId: e.id }); window.alert(result.message); })}>Enviar a Bsale</Button>}
+                {canAct && <Button size="sm" variant="secondary" className="mt-2" disabled={busy != null} onClick={() => run(e.id, () => markLoadedInBsale(e.id))}>{busy === e.id ? '…' : 'Ya la cargué en Bsale'}</Button>}
               </li>
             ))}
           </ul>

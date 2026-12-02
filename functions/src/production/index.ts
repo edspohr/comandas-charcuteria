@@ -6,7 +6,7 @@ import { requireRole, loadSettings } from '../bsale/config';
 import { BSALE_TOKEN, apiFromSecret } from '../bsale/api';
 import { receiveProduction } from '../bsale/writes';
 import { syncStock } from '../bsale/sync';
-import { startBatch, closeBatch, cancelBatch, validId, sendBatchProduction } from './service';
+import { startBatch, closeBatch, cancelBatch, validId, sendProductionEntry, loadDirect } from './service';
 const roles = ['produccion', 'admin', 'superAdmin'] as const;
 async function userName(uid: string) { return (await getFirestore().doc(`users/${uid}`).get()).get('displayName') ?? uid; }
 export const productionStart = onCall({ region: REGION }, async req => {
@@ -29,16 +29,25 @@ export const productionCancel = onCall({ region: REGION }, async req => {
 });
 // Un intento externo por registro. Un resultado incierto exige conciliación
 // manual: repetir un POST después de un timeout podría duplicar el stock.
+// Carga directa de producto terminado (planilla, foto o a mano), sin insumos.
+export const productionLoadDirect = onCall({ region: REGION }, async req => {
+  const { uid } = requireRole(req, [...roles], 'registrar producción');
+  await checkPin(req, 'registrar_produccion');
+  const entry = await loadDirect(getFirestore(), validId(req.data?.id), req.data?.lines, req.data?.source, req.data?.note, { uid, name: await userName(uid) });
+  return { entryId: entry.id as string, lines: (entry.lines as unknown[]).length };
+});
 export const productionSendToBsale = onCall({ region: REGION, secrets: [BSALE_TOKEN], timeoutSeconds: 120 }, async req => {
-  const { uid } = requireRole(req, [...roles], 'cargar la elaboración en Bsale');
+  const { uid } = requireRole(req, [...roles], 'cargar la producción en Bsale');
   await checkPin(req, 'bsale_elaboracion');
   const db = getFirestore();
   const entryId = validId(req.data?.entryId);
   const s = await loadSettings();
   if (!s.enabled || !s.writesEnabled || s.dryRun) return { status: 'por_cargar', message: 'Registrado en Comandas. La oficina debe cargarlo en Bsale mientras las escrituras estén apagadas o en simulacro.' };
   const api = apiFromSecret();
-  return sendBatchProduction(db, entryId, uid,
-    entry => receiveProduction(api, s, uid, entry.lines, `Elaboración ${entry.batchId}`, `EL-${entry.batchId}`),
+  return sendProductionEntry(db, entryId, uid,
+    entry => entry.batchId
+      ? receiveProduction(api, s, uid, entry.lines, `Elaboración ${entry.batchId}`, `EL-${entry.batchId}`)
+      : receiveProduction(api, s, uid, entry.lines, entry.note ? `Carga directa · ${entry.note}` : 'Carga directa', `PR-${String(entry.id).replace(/^direct_/, '')}`),
     () => syncStock(api, s, { by: uid }));
 });
 export const supplyInitialStock = onCall({ region: REGION }, async req => {

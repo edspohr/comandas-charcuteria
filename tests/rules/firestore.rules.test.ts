@@ -353,6 +353,10 @@ describe('reservas por sucursal', () => {
     }
     const db = as('u', 'produccion');
     await assertFails(setDoc(doc(db, 'productionLog/fake'), { by: 'u', batchId: 'a', bsaleStatus: 'por_cargar' }));
+    // Desde el 02-12 tampoco la carga directa se escribe desde el navegador.
+    await assertFails(setDoc(doc(db, 'productionLog/direct'), { id: 'direct', by: 'u', lines: [], source: 'manual', bsaleStatus: 'por_cargar' }));
+    await seed('productionLog/vieja', { by: 'u', bsaleStatus: 'por_cargar' });
+    await assertFails(updateDoc(doc(as('a', 'admin'), 'productionLog/vieja'), { bsaleStatus: 'cargado_manual', bsaleMarkedBy: 'a', bsaleMarkedAt: 1 }));
     await assertFails(setDoc(doc(db, 'supplyLots/fake'), { origin: 'compra', kg: 10, consumedKg: -10, receivedBy: 'u' }));
     await assertFails(setDoc(doc(db, 'supplyLots/inventory'), { origin: 'inventario', kg: 10, receivedBy: 'u' }));
     await seed('supplyLots/l', { kg: 10, consumedKg: 2 });

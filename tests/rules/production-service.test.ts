@@ -2,7 +2,7 @@ import { scryptSync } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it, describe, vi } from 'vitest';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { startBatch, closeBatch, cancelBatch, sendBatchProduction } from '../../functions/src/production/service';
+import { startBatch, closeBatch, cancelBatch, sendBatchProduction, sendProductionEntry, loadDirect } from '../../functions/src/production/service';
 vi.setConfig({ testTimeout: 30000, hookTimeout: 30000 });
 const project = 'comandas-production-test';
 describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('elaboraciones atómicas en emulador', () => {
@@ -35,6 +35,28 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('elaboraciones atómicas e
     await expect(startBatch(db, 'b', '', [{ supplyId: 'carne', qty: 2 }], user, '', 'p2')).rejects.toThrow('desactivado');
     await expect(startBatch(db, 'c', '', [{ supplyId: 'carne', qty: 2 }], user, '', 'nope')).rejects.toThrow('no existe');
     expect((await db.doc('supplyLots/l1').get()).get('consumedKg')).toBe(2);
+  });
+  it('carga directa en el servidor: idempotente, valida el catálogo y se envía a Bsale una sola vez', async () => {
+    await db.doc('products/coppa').set({ name: 'Coppa', active: true, formats: [{ formatId: 'sachet-100g', label: 'Sachet 100 g', unit: 'unidad', grams: 100 }] });
+    const lines = [{ productId: 'coppa', formatId: 'sachet-100g', qty: 12 }, { productId: 'jamon', formatId: 'kg', qty: 2.5 }];
+    const [a, b] = await Promise.all([loadDirect(db, 'op-1', lines, 'foto', ' planilla lunes ', user), loadDirect(db, 'op-1', lines, 'foto', '', user)]);
+    expect(a.id).toBe('direct_op-1'); expect(b.id).toBe('direct_op-1');
+    const docs = (await db.collection('productionLog').get()).docs;
+    expect(docs).toHaveLength(1);
+    expect(docs[0].data()).toMatchObject({ direct: true, source: 'foto', note: 'planilla lunes', bsaleStatus: 'por_cargar', by: user.uid, lines: [{ productName: 'Coppa', formatLabel: 'Sachet 100 g', unit: 'unidad', qty: 12 }, { productName: 'Jamón', unit: 'kg', qty: 2.5 }] });
+    await expect(loadDirect(db, 'op-1', lines, 'manual', '', { uid: 'otro', name: 'Otro' })).rejects.toThrow('en uso');
+    await expect(loadDirect(db, 'op-2', [{ productId: 'coppa', formatId: 'sachet-100g', qty: 1.5 }], 'manual', '', user)).rejects.toThrow('enteras');
+    await expect(loadDirect(db, 'op-3', [{ productId: 'jamon', formatId: 'nope', qty: 1 }], 'manual', '', user)).rejects.toThrow('no vigente');
+    await expect(loadDirect(db, 'op-4', [], 'manual', '', user)).rejects.toThrow('entre 1 y 40');
+    expect((await db.collection('productionLog').get()).size).toBe(1);
+    let calls = 0;
+    const send = async () => { calls++; return { logId: 'log' }; };
+    const results = await Promise.all([sendProductionEntry(db, 'direct_op-1', 'u', send, async () => null), sendProductionEntry(db, 'direct_op-1', 'u', send, async () => null)]);
+    expect(calls).toBe(1);
+    expect(results.map(r => r.status).sort()).toEqual(['consultar', 'ok']);
+    expect((await db.doc('productionLog/direct_op-1').get()).get('bsaleStatus')).toBe('ok');
+    await db.doc('productionLog/manual-vieja').set({ id: 'manual-vieja', by: 'u', lines: [], bsaleStatus: 'por_cargar' });
+    await expect(sendProductionEntry(db, 'manual-vieja', 'u', send, async () => null)).rejects.toThrow('no encontrada');
   });
   it('dos elaboraciones concurrentes no sobreconsumen el mismo lote', async () => {
     const results = await Promise.allSettled(['a', 'b'].map(id => startBatch(db, id, 'Cocción', [{ supplyId: 'carne', qty: 8 }], user)));

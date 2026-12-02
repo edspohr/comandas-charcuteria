@@ -170,7 +170,7 @@ La adopción depende del cliente y se discute aparte. Aquí está solo lo que le
 | A1 | ~~Catálogo de procesos~~ **Hecho el 02-12** | Colección `processes`, pantalla Procesos, elaboración que elige y escala la receta, resultados por proceso con desvío contra lo esperado; reglas y 6 pruebas nuevas. Desplegado el 02-12. En producción se creó el proceso de ejemplo «Jamón cocido (EJEMPLO)» con 4 insumos sin stock, para que Yury cargue los procesos reales | — |
 | A2 | ~~Informe productivo en el Panel~~ **Hecho el 02-12** (Panel de gestión → Producción) | Los datos se capturan (`productionBatches`, `supplyLots`, `durationSec` de cada recepción en `Recibir.tsx:613`), pero solo salen en un CSV por elaboración. Faltan cuatro vistas: costo de insumos por kg por producto; rendimiento y diferencia por proceso contra lo esperado; **cobertura de kilos vendidos con costo calculado**, que es la vara del 80 %; y **tiempo promedio de registro de una compra** (KPI-3) | 2–3 días |
 | A3 | ~~Toma de inventario~~ | **Excluida del alcance el 02-12** por falta de coordinación con el cliente. Una carga masiva se ve aparte | — |
-| A4 | **Una sola vía para cargar producción** | La carga directa (`loadProduction`, desde el cliente) convive con las elaboraciones. No consume insumos y no es atómica con Bsale (DT-04). Hay que pasarla al servidor o dejarla como una elaboración sin insumos explícita, para que no rompa los KPI | 1 día |
+| A4 | ~~Una sola vía para cargar producción~~ **Hecho el 02-12** | La carga directa (planilla, foto o a mano) la escribe el servidor (`productionLoadDirect`) en una transacción, con PIN en el servidor y reintento sin duplicar; el envío a Bsale usa el mismo único intento que las elaboraciones (`PR-{id}`) y «Ya la cargué en Bsale» también pasa por el servidor. Las reglas ya no permiten escribir la bitácora desde el navegador (resuelve DT-04). Sigue identificada como carga sin consumo de insumos, fuera de los KPI | — |
 
 ### B. Pruebas en real (técnicas, no de adopción)
 
@@ -207,12 +207,12 @@ El código existe, pero nunca se ejecutó contra el sistema real. Cada prueba ne
 
 | Bloque | Esfuerzo |
 |---|---|
-| A (contrato) | ~1 día (A4) |
+| A (contrato) | Completo |
 | C (robustez) | ~4,5 días |
 | B (pruebas en real) | ~2 días repartidos, más la ventana del cliente |
 | D (opcional) | ~3 días |
 
-**Mínimo para declarar la capacidad al 100 %:** A + B1 + C1 + C2. Son unos 4–5 días hábiles.
+**Mínimo para declarar la capacidad al 100 %:** A + B1 + C1 + C2. Quedan B1, C1 y C2: unos 3–4 días hábiles, más la ventana del cliente para B1.
 
 ### Lo que no es técnico y queda del lado del cliente
 
@@ -247,10 +247,10 @@ Va en el acta como condición, no como pendiente de desarrollo:
 | Registro de insumos desde documentos de compra | Órdenes de compra, recepción con timbre y GS1, foto o PDF, entregas parciales, lotes, inventario inicial | 48 |
 | Transformación con consumo de insumos | Elaboraciones, consumo FIFO por lote, rendimiento y costo por elaboración | 24 |
 | Procesos parametrizados | Catálogo de procesos con receta por tanda y rendimiento esperado (02-12) | 8 |
-| Producción terminada hacia Bsale | Recepción idempotente, lista para encender; hoy apagada | 12 |
+| Producción terminada hacia Bsale | Recepción idempotente, lista para encender; hoy apagada. Carga directa en el servidor, atómica (02-12) | 18 |
 | Métricas del contrato | Panel → Producción: costo real/kg por producto, % de kilos vendidos con costo (meta 80 %), rendimiento por proceso, tiempo de registro de compras (02-12) | 12 |
 | Capacitación | Guía por perfil en la app y sesión de preguntas y respuestas | 8 |
-| **Subtotal entregado** | | **200** |
+| **Subtotal entregado** | | **206** |
 | Excluido: toma de inventario | Fuera de alcance desde el 02-12 | — |
 
 ### 9.2 Alcance adicional entregado (no estaba en el contrato)
@@ -278,9 +278,9 @@ Va en el acta como condición, no como pendiente de desarrollo:
 
 | | HH ref. | % del total |
 |---|---|---|
-| Alcance original entregado | 200 | 33 % |
+| Alcance original entregado | 206 | 33 % |
 | Alcance adicional entregado | 410 | 67 % |
-| **Total entregado** | **~610** | 100 % |
+| **Total entregado** | **~616** | 100 % |
 
 - El trabajo entregado equivale a unas **3 veces** el alcance original.
 - El alcance adicional por sí solo es **2 veces** el original.

@@ -17,7 +17,7 @@ export {
   bsaleInvoicePreview, bsaleEmitInvoice, bsaleFactsBackfill, bsaleRefreshCosts, bsaleDailyCosts, bsaleConsumeSamples,
 } from './bsale';
 export { opportunityWonOnInvoice } from './opportunities';
-export { productionStart, productionClose, productionCancel, productionSendToBsale, productionMarkManual, supplyInitialStock } from './production';
+export { productionStart, productionClose, productionCancel, productionSendToBsale, productionMarkManual, productionLoadDirect, supplyInitialStock } from './production';
 
 export { recordAppUsage } from './usage';
 export { adminAssignClientOwner } from './portfolio';

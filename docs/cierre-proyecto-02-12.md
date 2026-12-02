@@ -272,15 +272,15 @@ Va en el acta como condición, no como pendiente de desarrollo:
 | Infraestructura | App instalable (PWA), staging con Bsale simulado, CI, alertas, runbook, 119 pruebas automatizadas | 32 |
 | Adopción y comunicación | Pantalla de adopción, landing y ayuda | 8 |
 | Puesta en marcha | QA iterativo y correcciones en operación (04-11 → 01-12) | 30 |
-| **Subtotal adicional** | | **416** |
+| **Subtotal adicional** | | **426** |
 
 ### 9.3 Perspectiva
 
 | | HH ref. | % del total |
 |---|---|---|
 | Alcance original entregado | 206 | 33 % |
-| Alcance adicional entregado | 416 | 67 % |
-| **Total entregado** | **~622** | 100 % |
+| Alcance adicional entregado | 426 | 67 % |
+| **Total entregado** | **~632** | 100 % |
 
 - El trabajo entregado equivale a unas **3 veces** el alcance original.
 - El alcance adicional por sí solo es **2 veces** el original.

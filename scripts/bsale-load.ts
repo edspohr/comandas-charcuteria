@@ -11,7 +11,7 @@
 //      primera: stock por sucursal, documentos y clientes que compran
 //
 //   BSALE_ACCESS_TOKEN=$(gcloud secrets versions access latest --secret=BSALE_ACCESS_TOKEN --project=comandas-charcuteria) \
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json \
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json \
 //   npx tsx scripts/bsale-load.ts --confirm comandas-charcuteria
 //
 // Re-ejecutable: nunca pisa un cruce confirmado o ignorado a mano.

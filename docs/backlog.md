@@ -17,7 +17,7 @@ La deuda técnica está en [deuda-tecnica.md](deuda-tecnica.md).
 | 4 | Escrituras a Bsale desde el día 1, sin simulacro: producción, traslados, muestras y clientes. La facturación sigue en el POS + vincular con sugerencia | Edmundo | Decidido 03-11; se encienden el 04-11 |
 | 5 | Corregir en Bsale los precios en $0 y el stock absurdo (DT-07) | Miguel | Pendiente |
 | 6 | Revisar el cruce de variantes pendiente y asociar los 119 clientes «por revisar» | Miguel / Edmundo | Pendiente |
-| 7 | Correr `scripts/setup-alerts.sh` (hecho 24-10) y rotar `service-account.json` (DT-11) | Edmundo | Alertas listas; rotación pendiente |
+| 7 | Correr `scripts/setup-alerts.sh` (hecho 24-10) y rotar `service-account.json` (DT-11) | Edmundo | Hecho: alertas 24-10, llave rotada 02-12 |
 | 8 | Grupo de soporte (WhatsApp) para reportar fallas con captura | Edmundo | 03-11 |
 | 9 | Habilitar AI Logic en staging y verificar la foto de la planilla (DT-13) | Edmundo | Pendiente |
 | 10 | Probar el PIN al enviar un pedido de punta a punta con un vendedor real | Equipo | Pendiente |

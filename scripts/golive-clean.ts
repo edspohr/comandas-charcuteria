@@ -1,7 +1,7 @@
 // Puesta en marcha 1.0: deja producción solo con datos reales.
 //
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/golive-clean.ts                                   # muestra qué haría
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/golive-clean.ts --confirm comandas-charcuteria    # lo hace
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/golive-clean.ts                                   # muestra qué haría
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/golive-clean.ts --confirm comandas-charcuteria    # lo hace
 //   ... --confirm comandas-charcuteria --test-orders PED-2026-0412,PED-2026-0413                                             # además borra esos pedidos de prueba
 //
 // 1. Historial de WhatsApp (source 'whatsapp'): los cerrados quedan como

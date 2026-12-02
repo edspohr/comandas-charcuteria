@@ -110,7 +110,7 @@ Todo esto se agregó al 25-10:
 | ID | Tema | Estado |
 |---|---|---|
 | DT-07 | Calidad del dato en Bsale: precios en $0, stock absurdo, cruces | Sin evidencia de limpieza. Bloquea el stock estricto y el margen confiable |
-| DT-11 | `service-account.json` de producción en la raíz del repo local | Sigue ahí. **Rotarlo antes de la entrega** |
+| DT-11 | `service-account.json` de producción en la raíz del repo local | **Resuelto el 02-12:** llave rotada, la antigua borrada en Google Cloud y la nueva fuera del repo |
 | — | Granel derivado sin variante en Bsale | Las líneas a granel no se pueden facturar hasta crear las variantes en Bsale |
 | DT-13 | Lectura con IA de la foto de la planilla | Sin prueba con una planilla real |
 | — | Impresión térmica | Sin prueba con el equipo físico |
@@ -189,7 +189,7 @@ El código existe, pero nunca se ejecutó contra el sistema real. Cada prueba ne
 | # | Ítem | Esfuerzo est. |
 |---|---|---|
 | C1 | ~~DT-01: PIN solo en el navegador~~ **Hecho el 02-12.** `verifyPin` emite en el servidor un sello `pinProofs/{uid}` (acción, pedido, vence en 3 min) y las reglas de Firestore lo exigen al crear, modificar, eliminar y anular pedidos, aprobar o rechazar excepciones, despachar sin factura, registrar traslados y salidas de muestras. La carga directa de producción ya pasó al servidor (A4). 9 pruebas de reglas nuevas | — |
-| C2 | DT-11: rotar `service-account.json` y sacarlo del repo | 30 min |
+| C2 | ~~DT-11: rotar `service-account.json` y sacarlo del repo~~ **Hecho el 02-12** | — |
 | C3 | DT-06: una sola definición de salud de cliente | 1 día |
 | C4 | DT-02/DT-03: test que compare la matriz de permisos de app, reglas y funciones; una sola reasignación FIFO | 1 día |
 

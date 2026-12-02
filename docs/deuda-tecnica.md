@@ -14,7 +14,7 @@ Actualizado al 03-11-2026, versión 1.0. Prioridad: **Alta** = riesgo de datos o
 | DT-08 | Media | Calidad | Sin tests unitarios ni e2e; solo 15 tests de reglas |
 | DT-09 | Media | Mantención | Componentes muy grandes |
 | DT-10 | Baja | Operación | Sin acceso a Cloud Scheduler (alertas configuradas el 24-10) |
-| DT-11 | Alta | Seguridad | `service-account.json` local sin rotar |
+| DT-11 | ~~Alta~~ Resuelta 02-12 | Seguridad | `service-account.json` local sin rotar |
 | DT-12 | Baja | Correctitud | Fechas con hora local del navegador en algunos cálculos |
 | DT-13 | Media | IA | Lectura de foto sin verificar; Gemini no habilitado en staging |
 | DT-14 | Baja | UX | Unidades mezcladas en mensajes («u/kg») y totales |
@@ -87,7 +87,9 @@ Solo hay 15 tests de reglas. No hay tests unitarios del dominio (`parse/local`, 
 **Propuesta:** dar `roles/cloudscheduler.admin` a quien opere.
 
 ### DT-11 · Credenciales locales · Alta
-`service-account.json` (Admin SDK de producción) está en la raíz del repo local. Está ignorado por git, pero se ha usado para auditorías y conviene rotarlo.
+**02-12:** rotada. La llave del 22-09 (`ff8369b8…`) se borró en Google Cloud y la copia de la raíz se eliminó. La nueva (`11deffc9…`) está en `~/.config/comandas/service-account.json`, fuera del repo; los scripts la leen desde ahí, o desde `GOOGLE_APPLICATION_CREDENTIALS` si está definida.
+
+Situación original: `service-account.json` (Admin SDK de producción) está en la raíz del repo local. Está ignorado por git, pero se ha usado para auditorías y conviene rotarlo.
 **Propuesta:** rotar la llave, guardarla fuera del repo (`~/.config/…`) y apuntar `GOOGLE_APPLICATION_CREDENTIALS` a ella. Preferir `gcloud auth application-default login`.
 
 ### DT-12 · Zona horaria · Baja

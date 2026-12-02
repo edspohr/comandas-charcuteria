@@ -1,6 +1,6 @@
 // Smoke test para la interpretación con Gemini (Firebase AI Logic / Vertex AI).
 //
-// Corre solo si hay credenciales: usa `service-account.json` en la raíz
+// Corre solo si hay credenciales: usa `~/.config/comandas/service-account.json`
 // (o `GOOGLE_APPLICATION_CREDENTIALS` en el entorno) para llamar directo a la
 // REST API de Vertex AI (`aiplatform.googleapis.com`). Es lo más cercano posible
 // a lo que hace el cliente `@firebase/ai` desde el browser sin levantar el
@@ -21,7 +21,7 @@ const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT ?? 'comandas-charcuteria';
 const LOCATION = 'us-central1';
 const MODEL = 'gemini-2.5-flash';
 
-const CREDENTIALS_PATH = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? resolve(process.cwd(), 'service-account.json');
+const CREDENTIALS_PATH = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? resolve(process.env.HOME ?? '', '.config/comandas/service-account.json');
 
 interface ServiceAccount { client_email: string; private_key: string; }
 

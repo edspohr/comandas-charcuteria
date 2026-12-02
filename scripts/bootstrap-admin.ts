@@ -2,7 +2,7 @@
 // perfil si la persona ya entró). Después de esto, un superAdmin agrega al
 // resto desde la pantalla Usuarios.
 //
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json \
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json \
 //   npx tsx scripts/bootstrap-admin.ts ciro@lacharcuteriartesanal.cl "Ciro" superAdmin [más tripletas…]
 //
 // Con FIRESTORE_EMULATOR_HOST/FIREBASE_AUTH_EMULATOR_HOST seteados apunta a

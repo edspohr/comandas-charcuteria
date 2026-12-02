@@ -2,8 +2,8 @@
 // vez para los usuarios creados antes del modelo de perfiles (oct-2026): las
 // reglas leen el claim y sin él no ven nada.
 //
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/migrate-claims.ts            # muestra
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/migrate-claims.ts --apply
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/migrate-claims.ts            # muestra
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/migrate-claims.ts --apply
 
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';

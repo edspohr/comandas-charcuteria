@@ -7,8 +7,8 @@
 //      en el catálogo y sincronizando; se reactivan en Catálogo.
 // Los packs ($0, miles de unidades) y las variantes "PÁGINA" se dejan sin cruzar.
 //
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/catalog-golive.ts                                  # simulación
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/catalog-golive.ts --confirm comandas-charcuteria   # aplica
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/catalog-golive.ts                                  # simulación
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/catalog-golive.ts --confirm comandas-charcuteria   # aplica
 
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';

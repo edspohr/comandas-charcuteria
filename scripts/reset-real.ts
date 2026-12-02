@@ -1,8 +1,8 @@
 // Arranque limpio del proyecto real: borra todo lo de la demo para que el
 // equipo parta con datos de verdad (stock y clientes llegan desde Bsale).
 //
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/reset-real.ts            # muestra qué borraría
-//   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npx tsx scripts/reset-real.ts --confirm comandas-charcuteria
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/reset-real.ts            # muestra qué borraría
+//   GOOGLE_APPLICATION_CREDENTIALS=~/.config/comandas/service-account.json npx tsx scripts/reset-real.ts --confirm comandas-charcuteria
 //
 // Borra: pedidos, bitácora de stock, contadores, espejo de stock y clientes,
 // el Bsale simulado, el resumen de sincronización y los usuarios de demo

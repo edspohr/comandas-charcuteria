@@ -28,6 +28,16 @@ service cloud.firestore {
     // compras; producción y despacho reciben en la fábrica.
     function canReceivePurchases() { return roleIn(['produccion', 'despacho', 'superAdmin']); }
     function canOrderPurchases()   { return roleIn(['admin', 'superAdmin']); }
+    function canManageProcesses()  { return roleIn(['produccion', 'admin', 'superAdmin']); }
+    function validProcess() {
+      let d = request.resource.data;
+      return d.id == request.resource.id
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.active is bool
+        && d.inputs is list && d.inputs.size() > 0 && d.inputs.size() <= 40
+        && d.outputs is list && d.outputs.size() <= 40
+        && (d.expectedYieldPct == null || (d.expectedYieldPct is number && d.expectedYieldPct > 0 && d.expectedYieldPct <= 200));
+    }
     function canSeePurchases()     { return canReceivePurchases() || canOrderPurchases() || role() == 'consultor'; }
     // Lectura: cualquier perfil (el consultor ve todo, sin escribir nada).
     function canRead()        { return hasRole(); }
@@ -254,6 +264,16 @@ service cloud.firestore {
       allow update: if canReceivePurchases()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['documents'])
         && request.resource.data.documents.size() > resource.data.get('documents', []).size();
+      allow delete: if false;
+    }
+    // Catálogo de procesos (02-12). No se borran: se desactivan, porque las
+    // elaboraciones guardan su processId.
+    match /processes/{id} {
+      allow read: if canSeePurchases();
+      allow create: if canManageProcesses() && validProcess()
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if canManageProcesses() && validProcess()
+        && unchanged('createdBy') && unchanged('createdAt') && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;
     }
     match /productionBatches/{id} {

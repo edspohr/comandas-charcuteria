@@ -374,3 +374,31 @@ describe('reporte de adopción', () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'userUsage/u')));
   });
 });
+
+describe('catálogo de procesos', () => {
+  const proc = (uid: string, over: Record<string, unknown> = {}) => ({ id: 'p-1', name: 'Jamón cocido', refLabel: '50 kg', note: '', active: true, inputs: [{ supplyId: 's-1', qty: 50 }], outputs: [], expectedYieldPct: 82, createdAt: 1, createdBy: uid, updatedAt: 1, updatedBy: uid, ...over });
+  it('producción, administración y superAdmin lo mantienen; consultor solo lee; vendedor no ve', async () => {
+    for (const [uid, role] of [['u-yury', 'produccion'], ['u-miguel', 'admin'], ['u-ciro', 'superAdmin']] as const) {
+      await env.clearFirestore();
+      await assertSucceeds(setDoc(doc(as(uid, role), 'processes', 'p-1'), proc(uid)));
+    }
+    await assertFails(setDoc(doc(as('u-ed', 'consultor'), 'processes', 'p-2'), proc('u-ed', { id: 'p-2' })));
+    await assertFails(setDoc(doc(as('u-edu', 'despacho'), 'processes', 'p-2'), proc('u-edu', { id: 'p-2' })));
+    await assertSucceeds(getDoc(doc(as('u-ed', 'consultor'), 'processes', 'p-1')));
+    await assertFails(getDoc(doc(as('u-rafael', 'vendedor'), 'processes', 'p-1')));
+  });
+  it('valida el documento, conserva el autor y no se borra', async () => {
+    const yury = as('u-yury', 'produccion');
+    await assertFails(setDoc(doc(yury, 'processes', 'p-1'), proc('u-yury', { inputs: [] })));
+    await assertFails(setDoc(doc(yury, 'processes', 'p-1'), proc('u-yury', { expectedYieldPct: 500 })));
+    await assertFails(setDoc(doc(yury, 'processes', 'p-1'), proc('u-yury', { name: '' })));
+    await assertFails(setDoc(doc(yury, 'processes', 'p-1'), proc('u-yury', { id: 'otro' })));
+    await assertFails(setDoc(doc(yury, 'processes', 'p-1'), proc('u-otro')));
+    await assertSucceeds(setDoc(doc(yury, 'processes', 'p-1'), proc('u-yury', { expectedYieldPct: null })));
+    const miguel = as('u-miguel', 'admin');
+    await assertSucceeds(setDoc(doc(miguel, 'processes', 'p-1'), proc('u-yury', { active: false, updatedBy: 'u-miguel', updatedAt: 2 })));
+    await assertFails(setDoc(doc(miguel, 'processes', 'p-1'), proc('u-miguel', { updatedBy: 'u-miguel' })));
+    const { deleteDoc } = await import('firebase/firestore');
+    await assertFails(deleteDoc(doc(miguel, 'processes', 'p-1')));
+  });
+});

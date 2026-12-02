@@ -12,7 +12,9 @@ async function userName(uid: string) { return (await getFirestore().doc(`users/$
 export const productionStart = onCall({ region: REGION }, async req => {
   const { uid } = requireRole(req, [...roles], 'iniciar una elaboración');
   await checkPin(req, 'iniciar_elaboracion');
-  return startBatch(getFirestore(), validId(req.data?.id), String(req.data?.process ?? ''), req.data?.inputs, { uid, name: await userName(uid) }, String(req.data?.note ?? ''));
+  // Desde el 02-12 toda elaboración nueva elige un proceso del catálogo.
+  if (typeof req.data?.processId !== 'string') throw new HttpsError('invalid-argument', 'Elija un proceso del catálogo. Si no aparece, actualice la app.');
+  return startBatch(getFirestore(), validId(req.data?.id), '', req.data?.inputs, { uid, name: await userName(uid) }, String(req.data?.note ?? ''), validId(req.data.processId));
 });
 export const productionClose = onCall({ region: REGION }, async req => {
   const { uid } = requireRole(req, [...roles], 'terminar una elaboración');

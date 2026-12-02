@@ -9,6 +9,71 @@ export interface ProductionBatch {
   inputs: Consumption[]; inputKg: number; knownCostCLP: number; costComplete: boolean;
   outputs?: ProducedLine[]; outputKg?: number; closedAt?: number; closedBy?: string; productionEntryId?: string;
   cancelledAt?: number; cancelledBy?: string;
+  // Catálogo de procesos (desde 02-12). Las elaboraciones anteriores solo
+  // tienen el nombre escrito a mano y se agrupan por ese nombre.
+  processId?: string; expectedYieldPct?: number | null;
+}
+
+// Proceso de transformación parametrizado: receta de referencia (insumos por
+// tanda), productos que se obtienen y rendimiento esperado.
+export interface ProcessOutput { productId: string; formatId?: string }
+export interface ProcessDef {
+  id: string; name: string; active: boolean;
+  refLabel: string;            // qué es «una tanda», ej. «50 kg de pierna»
+  inputs: Ingredient[];        // cantidades por tanda
+  outputs: ProcessOutput[];
+  expectedYieldPct: number | null;
+  note: string;
+  createdAt: number; createdBy: string; updatedAt: number; updatedBy: string;
+}
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+export function validateProcess(p: Pick<ProcessDef, 'name' | 'refLabel' | 'inputs' | 'outputs' | 'expectedYieldPct' | 'note'>, units: Map<string, 'kg' | 'unidad'>): string | null {
+  if (!p.name.trim() || p.name.trim().length > 80) return 'Indique el nombre del proceso (hasta 80 caracteres).';
+  if (p.refLabel.length > 120 || p.note.length > 500) return 'La tanda o la nota son demasiado largas.';
+  if (!p.inputs.length || p.inputs.length > 40) return 'La receta debe tener entre 1 y 40 insumos.';
+  const seen = new Set<string>();
+  for (const i of p.inputs) {
+    const unit = units.get(i.supplyId);
+    if (!unit) return 'Hay un insumo que no existe.';
+    if (seen.has(i.supplyId)) return 'Hay insumos repetidos en la receta.';
+    seen.add(i.supplyId);
+    if (!Number.isFinite(i.qty) || i.qty <= 0 || i.qty > 1e6 || round3(i.qty) !== i.qty || (unit === 'unidad' && !Number.isInteger(i.qty))) return 'Revise las cantidades de la receta (positivas, hasta tres decimales; unidades enteras).';
+  }
+  if (p.outputs.length > 40 || new Set(p.outputs.map(o => `${o.productId}__${o.formatId ?? ''}`)).size !== p.outputs.length) return 'Revise los productos que se obtienen (sin repetir).';
+  if (p.expectedYieldPct != null && (!Number.isFinite(p.expectedYieldPct) || p.expectedYieldPct <= 0 || p.expectedYieldPct > 200)) return 'El rendimiento esperado debe estar entre 0 y 200 %.';
+  return null;
+}
+// Cantidades sugeridas para N tandas; las unidades se redondean hacia arriba.
+export function scaleInputs(def: Pick<ProcessDef, 'inputs'>, factor: number, units: Map<string, 'kg' | 'unidad'>): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!Number.isFinite(factor) || factor <= 0) return out;
+  for (const i of def.inputs) out[i.supplyId] = units.get(i.supplyId) === 'unidad' ? Math.ceil(i.qty * factor - 1e-9) : round3(i.qty * factor);
+  return out;
+}
+export interface ProcessSummaryRow {
+  key: string; name: string; catalogued: boolean; batches: number;
+  inputKg: number; outputKg: number; yieldPct: number | null;
+  expectedYieldPct: number | null; deviationPts: number | null;
+  costPerKg: number | null; costedOutputKg: number;
+}
+// Resultado por proceso con las elaboraciones terminadas. El costo por kg usa
+// solo las elaboraciones con todos sus costos; costedOutputKg dice cuántos kg
+// respaldan esa cifra. El esperado es el actual del catálogo, si existe.
+export function processSummary(batches: ProductionBatch[], defs: Array<Pick<ProcessDef, 'id' | 'name' | 'expectedYieldPct'>> = []): ProcessSummaryRow[] {
+  const rows = new Map<string, ProcessSummaryRow & { cost: number }>();
+  for (const b of batches) {
+    if (b.status !== 'terminada') continue;
+    const def = b.processId ? defs.find(d => d.id === b.processId) : undefined;
+    const key = b.processId ? `id:${b.processId}` : `libre:${b.process.trim().toLowerCase()}`;
+    const r = rows.get(key) ?? { key, name: def?.name ?? b.process.trim(), catalogued: !!b.processId, batches: 0, inputKg: 0, outputKg: 0, yieldPct: null, expectedYieldPct: def?.expectedYieldPct ?? b.expectedYieldPct ?? null, deviationPts: null, costPerKg: null, costedOutputKg: 0, cost: 0 };
+    r.batches++; r.inputKg += b.inputKg; r.outputKg += b.outputKg ?? 0;
+    if (b.costComplete && (b.outputKg ?? 0) > 0) { r.cost += b.knownCostCLP; r.costedOutputKg += b.outputKg!; }
+    rows.set(key, r);
+  }
+  return [...rows.values()].map(({ cost, ...r }) => {
+    const yieldPct = r.inputKg > 0 ? r.outputKg / r.inputKg * 100 : null;
+    return { ...r, inputKg: round3(r.inputKg), outputKg: round3(r.outputKg), costedOutputKg: round3(r.costedOutputKg), yieldPct, deviationPts: yieldPct != null && r.expectedYieldPct != null ? yieldPct - r.expectedYieldPct : null, costPerKg: r.costedOutputKg > 0 ? cost / r.costedOutputKg : null };
+  }).sort((a, b) => Number(b.catalogued) - Number(a.catalogued) || b.outputKg - a.outputKg);
 }
 export function remaining(lot: LotBalance, unit: 'kg' | 'unidad'): number {
   return Math.max(0, Math.round(((unit === 'kg' ? lot.kg - (lot.consumedKg ?? 0) : lot.units - (lot.consumedUnits ?? 0))) * 1000) / 1000);

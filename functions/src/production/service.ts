@@ -7,9 +7,12 @@ export const validId = (id: unknown): string => {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) throw new HttpsError('invalid-argument', 'Identificador inválido.');
   return id;
 };
-export async function startBatch(db: Firestore, id: string, process: string, inputs: Ingredient[], user: { uid: string; name: string }, note = '') {
+// Con processId el nombre y el rendimiento esperado salen del catálogo
+// (processes/*); sin él se acepta el nombre libre de las elaboraciones antiguas.
+export async function startBatch(db: Firestore, id: string, process: string, inputs: Ingredient[], user: { uid: string; name: string }, note = '', processId?: string) {
   validId(id);
-  if (!process.trim() || process.length > 120 || !Array.isArray(inputs)) throw new HttpsError('invalid-argument', 'Indique el proceso y sus insumos.');
+  if (processId !== undefined) validId(processId);
+  if ((!processId && (!process.trim() || process.length > 120)) || !Array.isArray(inputs)) throw new HttpsError('invalid-argument', 'Indique el proceso y sus insumos.');
   const ref = db.doc(`productionBatches/${id}`);
   return db.runTransaction(async tx => {
     const previous = await tx.get(ref);
@@ -17,6 +20,12 @@ export async function startBatch(db: Firestore, id: string, process: string, inp
       const batch = previous.data() as ProductionBatch;
       if (batch.by !== user.uid) throw new HttpsError('permission-denied', 'El identificador ya está en uso.');
       return batch;
+    }
+    let name = process.trim(); let expectedYieldPct: number | null | undefined;
+    if (processId) {
+      const def = await tx.get(db.doc(`processes/${processId}`));
+      if (!def.exists || def.get('active') !== true) throw new HttpsError('failed-precondition', 'El proceso no existe o está desactivado.');
+      name = String(def.get('name')); expectedYieldPct = def.get('expectedYieldPct') ?? null;
     }
     if (!inputs.length || inputs.length > 40) throw new HttpsError('invalid-argument', 'Seleccione entre 1 y 40 insumos.');
     const units = new Map<string, 'kg' | 'unidad'>();
@@ -33,7 +42,7 @@ export async function startBatch(db: Firestore, id: string, process: string, inp
     let consumed;
     try { consumed = allocateIngredients(inputs, lots, units, new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date())); }
     catch (e) { throw new HttpsError('failed-precondition', (e as Error).message); }
-    const batch: ProductionBatch = { id, process: process.trim(), status: 'en_proceso', at: Date.now(), by: user.uid, byName: user.name, note: note.slice(0, 500), inputs: consumed, inputKg: consumed.filter(c => c.unit === 'kg').reduce((s, c) => s + c.qty, 0), knownCostCLP: consumed.reduce((s, c) => s + (c.costCLP ?? 0), 0), costComplete: consumed.every(c => c.costCLP !== null) };
+    const batch: ProductionBatch = { id, process: name, ...(processId ? { processId, expectedYieldPct: expectedYieldPct ?? null } : {}), status: 'en_proceso', at: Date.now(), by: user.uid, byName: user.name, note: note.slice(0, 500), inputs: consumed, inputKg: consumed.filter(c => c.unit === 'kg').reduce((s, c) => s + c.qty, 0), knownCostCLP: consumed.reduce((s, c) => s + (c.costCLP ?? 0), 0), costComplete: consumed.every(c => c.costCLP !== null) };
     for (const c of consumed) {
       const lot = lots.find(l => l.id === c.lotId)!;
       tx.update(db.doc(`supplyLots/${c.lotId}`), c.unit === 'kg' ? { consumedKg: (lot.consumedKg ?? 0) + c.qty } : { consumedUnits: (lot.consumedUnits ?? 0) + c.qty });

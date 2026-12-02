@@ -27,6 +27,15 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('elaboraciones atómicas e
     expect((await db.collection('productionLog').get()).size).toBe(1);
     expect((await db.doc('productionBatches/batch-a').get()).data()).toMatchObject({ outputKg: 6, knownCostCLP: 12000, costComplete: true });
   });
+  it('con un proceso del catálogo guarda su nombre y rendimiento esperado; rechaza procesos inactivos', async () => {
+    await db.doc('processes/p1').set({ id: 'p1', name: 'Jamón cocido', active: true, expectedYieldPct: 82 });
+    await db.doc('processes/p2').set({ id: 'p2', name: 'Viejo', active: false, expectedYieldPct: null });
+    await startBatch(db, 'a', '', [{ supplyId: 'carne', qty: 2 }], user, '', 'p1');
+    expect((await db.doc('productionBatches/a').get()).data()).toMatchObject({ process: 'Jamón cocido', processId: 'p1', expectedYieldPct: 82 });
+    await expect(startBatch(db, 'b', '', [{ supplyId: 'carne', qty: 2 }], user, '', 'p2')).rejects.toThrow('desactivado');
+    await expect(startBatch(db, 'c', '', [{ supplyId: 'carne', qty: 2 }], user, '', 'nope')).rejects.toThrow('no existe');
+    expect((await db.doc('supplyLots/l1').get()).get('consumedKg')).toBe(2);
+  });
   it('dos elaboraciones concurrentes no sobreconsumen el mismo lote', async () => {
     const results = await Promise.allSettled(['a', 'b'].map(id => startBatch(db, id, 'Cocción', [{ supplyId: 'carne', qty: 8 }], user)));
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
@@ -84,7 +93,12 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('elaboraciones atómicas e
     await functions.supplyInitialStock.run(req('admin', { ...data, pin: '4827' }));
     await functions.supplyInitialStock.run(req('admin', { ...data, pin: '4827' }));
     expect((await db.doc('supplyLots/inicial').get()).data()).toMatchObject({ kg: 2, origin: 'inventario', costPerKg: 1000 });
-    await functions.productionStart.run(req('produccion', { id: 'via-funcion', process: 'Cocción', inputs: [{ supplyId: 'carne', qty: 2 }], pin: '4827' }));
+    // Sin proceso del catálogo (app anterior al 02-12) se rechaza sin consumir.
+    await expect(functions.productionStart.run(req('produccion', { id: 'libre', process: 'Cocción', inputs: [{ supplyId: 'carne', qty: 2 }], pin: '4827' }))).rejects.toThrow('catálogo');
+    expect((await db.doc('productionBatches/libre').get()).exists).toBe(false);
+    await db.doc('processes/coccion').set({ id: 'coccion', name: 'Cocción', active: true, expectedYieldPct: null });
+    await functions.productionStart.run(req('produccion', { id: 'via-funcion', processId: 'coccion', process: 'ignorado', inputs: [{ supplyId: 'carne', qty: 2 }], pin: '4827' }));
+    expect((await db.doc('productionBatches/via-funcion').get()).get('process')).toBe('Cocción');
     expect((await db.doc('productionBatches/via-funcion').get()).get('status')).toBe('en_proceso');
   });
 

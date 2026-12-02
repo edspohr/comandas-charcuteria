@@ -31,6 +31,7 @@ export type Capability =
   // Stock / Bsale
   | 'stock.sync'            // pedir una sincronización con Bsale
   | 'production.receive'    // registrar producción terminada → recepción Bsale
+  | 'process.manage'        // catálogo de procesos: receta por tanda, productos y rendimiento esperado
   | 'purchase.receive'      // recibir compras e insumos en la fábrica (ADR-0017)
   | 'purchase.order'        // crear las compras que se esperan recibir (Fase 4, 06-11)
   | 'catalog.map'           // cruzar variantes Bsale ↔ catálogo de la app
@@ -53,18 +54,19 @@ const ROLE_CAPS: Record<Role, Capability[]> = {
   reparto: ['order.dispatch', 'order.deliver'],
   // Desde el 06-11 producción también arma y despacha (Yurij y Eduanis tienen
   // el mismo acceso: cargan producción y arman pedidos).
-  produccion: ['production.receive', 'stock.sync', 'order.pack', 'order.dispatch', 'purchase.receive'],
+  produccion: ['production.receive', 'process.manage', 'stock.sync', 'order.pack', 'order.dispatch', 'purchase.receive'],
   admin: [
     'order.create', 'order.createTransfer', 'order.cancelOwn', 'order.cancelAny', 'order.pack', 'order.link',
     'order.dispatch', 'order.deliver', 'transfer.receive', 'client.quickCreate', 'client.edit', 'stock.sync',
     'production.receive', 'catalog.map', 'bsale.explore', 'panel.view', 'opportunity.viewAll', 'purchase.order',
+    'process.manage',
   ],
   superAdmin: [
     'order.create', 'order.createTransfer', 'order.cancelOwn', 'order.cancelAny', 'order.pack', 'order.link',
     'order.dispatch', 'order.deliver', 'transfer.receive', 'client.quickCreate', 'client.edit', 'stock.sync',
     'production.receive', 'catalog.map', 'bsale.explore', 'bsale.configure', 'panel.view', 'users.manage',
     'settings.edit', 'order.invoiceLate', 'order.approve', 'opportunity.manageOwn', 'opportunity.manageAll', 'opportunity.viewAll',
-    'purchase.receive', 'purchase.order', 'order.editAny', 'order.delete',
+    'purchase.receive', 'purchase.order', 'order.editAny', 'order.delete', 'process.manage',
   ],
   // Auditor: ve todo, no escribe nada.
   consultor: ['bsale.explore', 'panel.view', 'opportunity.viewAll'],

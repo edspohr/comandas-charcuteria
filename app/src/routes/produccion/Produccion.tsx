@@ -179,7 +179,7 @@ export default function Produccion() {
         </div>
       )}
 
-      {view === 'elaboraciones' && <Elaboraciones key={me.uid} uid={me.uid} canWrite={canReceive} supervisor={supervisor} />}
+      {view === 'elaboraciones' && <Elaboraciones key={me.uid} uid={me.uid} canWrite={canReceive} canManage={can(me.role, 'process.manage')} supervisor={supervisor} />}
 
       {view === 'stock' && !loading && <StockTable rows={rows} />}
     </div>

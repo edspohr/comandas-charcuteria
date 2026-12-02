@@ -87,9 +87,10 @@ const GUIDES: Record<Role, Guide> = {
       '«Todo el stock» muestra el stock de Bsale, lo reservado y lo disponible de cada formato, con buscador.',
     ]],
     ['Insumos y producción', [
-      'Al iniciar una elaboración indique el proceso y las cantidades de insumos que utilizará. Confirme con su PIN: se descuentan los lotes más antiguos con saldo y sin vencer. No se permite consumir más de lo disponible.',
+      '«Procesos» es el catálogo: cada proceso tiene su receta por tanda (insumos y cantidades), los productos que se obtienen y el rendimiento esperado. Lo mantienen producción y administración; un proceso que ya no se usa se desactiva.',
+      'Al iniciar una elaboración elija el proceso y cuántas tandas hará: la app propone las cantidades de la receta y usted corrige si usó otras. Confirme con su PIN: se descuentan los lotes más antiguos con saldo y sin vencer. No se permite consumir más de lo disponible.',
       'La elaboración queda «En proceso». Al terminar, toque «Cargar producción» en esa elaboración y registre cada producto, formato, cantidad y kilos obtenidos. No vuelva a descontar los insumos.',
-      '«Resultados» muestra entradas, salidas, rendimiento y costo neto de los insumos registrados. Si faltan costos, se indica. Los resultados se pueden exportar.',
+      '«Resultados» muestra entradas, salidas, rendimiento y costo neto de los insumos registrados, y una tabla por proceso con el rendimiento real contra el esperado. Si faltan costos, se indica. Los resultados se pueden exportar.',
       'Si se inició por error y los insumos no se utilizaron, administración puede anularla y devolverlos al stock.',
     ]],
     ['Carga directa sin consumo de insumos', [

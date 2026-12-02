@@ -188,7 +188,7 @@ El código existe, pero nunca se ejecutó contra el sistema real. Cada prueba ne
 
 | # | Ítem | Esfuerzo est. |
 |---|---|---|
-| C1 | DT-01: el PIN se valida solo en el navegador en 9 acciones de pedido (crear, modificar, eliminar, anular, despachar sin factura, traslado, salida de muestras, aprobar excepción y carga directa de producción). Hay que exigirlo en el servidor o en las reglas | 2 días |
+| C1 | ~~DT-01: PIN solo en el navegador~~ **Hecho el 02-12.** `verifyPin` emite en el servidor un sello `pinProofs/{uid}` (acción, pedido, vence en 3 min) y las reglas de Firestore lo exigen al crear, modificar, eliminar y anular pedidos, aprobar o rechazar excepciones, despachar sin factura, registrar traslados y salidas de muestras. La carga directa de producción ya pasó al servidor (A4). 9 pruebas de reglas nuevas | — |
 | C2 | DT-11: rotar `service-account.json` y sacarlo del repo | 30 min |
 | C3 | DT-06: una sola definición de salud de cliente | 1 día |
 | C4 | DT-02/DT-03: test que compare la matriz de permisos de app, reglas y funciones; una sola reasignación FIFO | 1 día |
@@ -212,7 +212,7 @@ El código existe, pero nunca se ejecutó contra el sistema real. Cada prueba ne
 | B (pruebas en real) | ~2 días repartidos, más la ventana del cliente |
 | D (opcional) | ~3 días |
 
-**Mínimo para declarar la capacidad al 100 %:** A + B1 + C1 + C2. Quedan B1, C1 y C2: unos 3–4 días hábiles, más la ventana del cliente para B1.
+**Mínimo para declarar la capacidad al 100 %:** A + B1 + C1 + C2. Quedan B1 y C2: C2 son 30 minutos (rotación de la llave en la consola de Google Cloud, a cargo de Edmundo); B1 necesita una ventana con el cliente.
 
 ### Lo que no es técnico y queda del lado del cliente
 
@@ -267,20 +267,20 @@ Va en el acta como condición, no como pendiente de desarrollo:
 | Panel de gestión | 8 pestañas: ABC y margen, ritmo de compra, clientes en riesgo, vendedores, explorador con CSV; salud de cliente | 36 |
 | Oportunidades (CRM) | Agenda, asignación, ganada al facturar, dictado por voz, informe de venta cruzada | 36 |
 | Cuentas por cobrar | Saldos y vencidos desde Bsale por cartera, exportación | 14 |
-| Perfiles y seguridad | 8 perfiles, invitaciones, PIN personal con bloqueo y auditoría | 24 |
+| Perfiles y seguridad | 8 perfiles, invitaciones, PIN personal con bloqueo y auditoría; PIN exigido por el servidor en todas las acciones clave (02-12) | 30 |
 | Historial de WhatsApp | Importación de 382 pedidos y fusión con usuarios reales | 10 |
 | Infraestructura | App instalable (PWA), staging con Bsale simulado, CI, alertas, runbook, 119 pruebas automatizadas | 32 |
 | Adopción y comunicación | Pantalla de adopción, landing y ayuda | 8 |
 | Puesta en marcha | QA iterativo y correcciones en operación (04-11 → 01-12) | 30 |
-| **Subtotal adicional** | | **410** |
+| **Subtotal adicional** | | **416** |
 
 ### 9.3 Perspectiva
 
 | | HH ref. | % del total |
 |---|---|---|
 | Alcance original entregado | 206 | 33 % |
-| Alcance adicional entregado | 410 | 67 % |
-| **Total entregado** | **~616** | 100 % |
+| Alcance adicional entregado | 416 | 67 % |
+| **Total entregado** | **~622** | 100 % |
 
 - El trabajo entregado equivale a unas **3 veces** el alcance original.
 - El alcance adicional por sí solo es **2 veces** el original.

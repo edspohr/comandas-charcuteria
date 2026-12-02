@@ -1,6 +1,6 @@
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { REGION } from './common';
 
@@ -143,9 +143,19 @@ export async function checkPin(req: CallableRequest, action: string, ref?: strin
 
 // Confirmation for app-side actions (anular, vincular, despachar sin
 // factura…) and the app lock (action 'desbloqueo').
+// PIN_PROOF_MS: vigencia del sello que exigen las reglas de Firestore para las
+// acciones de pedidos que escribe la app (DT-01, 02-12). Lo escribe solo el
+// servidor; las reglas comparan acción, pedido y vencimiento.
+export const PIN_PROOF_MS = 3 * 60_000;
+export async function writePinProof(uid: string, action: string, ref?: string) {
+  const now = Date.now();
+  await getFirestore().doc(`pinProofs/${uid}`).set({ action, ref: ref ?? '', at: Timestamp.fromMillis(now), expiresAt: Timestamp.fromMillis(now + PIN_PROOF_MS) });
+}
+
 export const verifyPin = onCall({ region: REGION }, async (req) => {
   const action = String(req.data?.action ?? 'accion').slice(0, 60);
   const ref = req.data?.ref != null ? String(req.data.ref).slice(0, 80) : undefined;
   await checkPin(req, action, ref);
+  if (action !== 'desbloqueo') await writePinProof(req.auth!.uid, action, ref);
   return { ok: true };
 });

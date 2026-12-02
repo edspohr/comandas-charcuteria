@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 // Needs the Firestore emulator (Java). From the repo root:
 //   npm run test:rules:emu
@@ -25,6 +25,11 @@ function as(uid: string, role?: string) {
 
 async function seed(path: string, data: Record<string, unknown>) {
   await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), path), data); });
+}
+
+// Sello que verifyPin escribe en el servidor (DT-01): acción, pedido y vencimiento.
+async function pin(uid: string, action: string, ref = '', ttlMs = 180_000) {
+  await seed(`pinProofs/${uid}`, { action, ref, at: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + ttlMs) });
 }
 
 async function seedOrder(id: string, createdBy: string, overrides: Record<string, unknown> = {}) {
@@ -70,6 +75,8 @@ describe('pedidos', () => {
     await seedOrder('PED-2', 'u-alice');
     const alice = as('u-alice', 'vendedor');
     await assertFails(updateDoc(doc(alice, 'orders', 'PED-2'), { status: 'en_armado' }));
+    await assertFails(updateDoc(doc(alice, 'orders', 'PED-2'), { status: 'anulado' }));
+    await pin('u-alice', 'anular', 'PED-2');
     await assertSucceeds(updateDoc(doc(alice, 'orders', 'PED-2'), { status: 'anulado' }));
   });
 
@@ -77,6 +84,7 @@ describe('pedidos', () => {
     await seedOrder('PED-E1', 'u-alice', { status: 'armado', assignedPackerId: 'u-edu' });
     await seedOrder('PED-E2', 'u-alice', { status: 'facturado', invoiceRef: 'FA-000001' });
     const alice = as('u-alice', 'vendedor');
+    await pin('u-alice', 'modificar_pedido', 'PED-E1');
     await assertSucceeds(updateDoc(doc(alice, 'orders', 'PED-E1'), { status: 'en_armado', lines: [{ productId: 'p', qty: 2 }], changeNotice: { for: 'armado', at: 1, by: 'u-alice' } }));
     await assertFails(updateDoc(doc(alice, 'orders', 'PED-E1'), { clientId: 'c-otro' }));
     await assertFails(updateDoc(doc(alice, 'orders', 'PED-E1'), { assignedPackerId: 'u-alice' }));
@@ -85,7 +93,12 @@ describe('pedidos', () => {
 
   it('vendedor deletes own armado order (soft delete); another vendedor cannot', async () => {
     await seedOrder('PED-D1', 'u-alice', { status: 'armado' });
+    await pin('u-bob', 'eliminar_pedido', 'PED-D1');
     await assertFails(updateDoc(doc(as('u-bob', 'vendedor'), 'orders', 'PED-D1'), { status: 'anulado', deleted: { at: 1, by: 'u-bob', reason: 'x' } }));
+    // El sello de «anular» no sirve para eliminar.
+    await pin('u-alice', 'anular', 'PED-D1');
+    await assertFails(updateDoc(doc(as('u-alice', 'vendedor'), 'orders', 'PED-D1'), { status: 'anulado', deleted: { at: 1, by: 'u-alice', reason: 'duplicado' } }));
+    await pin('u-alice', 'eliminar_pedido', 'PED-D1');
     await assertSucceeds(updateDoc(doc(as('u-alice', 'vendedor'), 'orders', 'PED-D1'), { status: 'anulado', deleted: { at: 1, by: 'u-alice', reason: 'duplicado' } }));
   });
 
@@ -120,6 +133,8 @@ describe('pedidos', () => {
 
   it('tienda creates its own replenishment order', async () => {
     const lucy = as('u-lucy', 'tienda');
+    await assertFails(setDoc(doc(lucy, 'orders', 'PED-6'), { id: 'PED-6', createdBy: 'u-lucy', status: 'confirmado', lines: [], statusHistory: [] }));
+    await pin('u-lucy', 'crear_pedido');
     await assertSucceeds(setDoc(doc(lucy, 'orders', 'PED-6'), {
       id: 'PED-6', createdBy: 'u-lucy', status: 'confirmado', lines: [], statusHistory: [],
     }));
@@ -136,6 +151,8 @@ describe('reposición de tienda', () => {
     const edu = as('u-edu', 'despacho');
     await assertFails(updateDoc(doc(edu, 'orders', 'PED-V'), { status: 'facturado', invoiceRef: 'MU-PED-V' }));
     await assertFails(updateDoc(doc(edu, 'orders', 'PED-M'), { status: 'facturado', invoiceRef: 'FA-000001' }));
+    await assertFails(updateDoc(doc(edu, 'orders', 'PED-M'), { status: 'facturado', invoiceRef: 'MU-PED-M' }));
+    await pin('u-edu', 'salida_muestras', 'PED-M');
     await assertSucceeds(updateDoc(doc(edu, 'orders', 'PED-M'), { status: 'facturado', invoiceRef: 'MU-PED-M' }));
   });
 
@@ -152,6 +169,8 @@ describe('reposición de tienda', () => {
   it('despacho cannot take an order waiting for approval; superAdmin approves it', async () => {
     await seedOrder('PED-X', 'u-alice', { approval: { status: 'pendiente', reasons: ['Precio especial'], requestedBy: 'u-alice', requestedAt: 1 } });
     await assertFails(updateDoc(doc(as('u-edu', 'despacho'), 'orders', 'PED-X'), { status: 'en_armado', assignedPackerId: 'u-edu' }));
+    await assertFails(updateDoc(doc(as('u-ciro', 'superAdmin'), 'orders', 'PED-X'), { 'approval.status': 'aprobado' }));
+    await pin('u-ciro', 'aprobar_excepcion', 'PED-X');
     await assertSucceeds(updateDoc(doc(as('u-ciro', 'superAdmin'), 'orders', 'PED-X'), { 'approval.status': 'aprobado' }));
     await assertSucceeds(updateDoc(doc(as('u-edu', 'despacho'), 'orders', 'PED-X'), { status: 'en_armado', assignedPackerId: 'u-edu' }));
   });
@@ -169,6 +188,7 @@ describe('reposición de tienda', () => {
     await seedOrder('PED-V1', 'u-alice', { kind: 'venta', status: 'armado' });
     await seedOrder('PED-R2', 'u-lucy', { kind: 'reposicion', status: 'despachado' });
     const edu = as('u-edu', 'despacho');
+    await pin('u-edu', 'traslado', 'PED-R1');
     await assertSucceeds(updateDoc(doc(edu, 'orders', 'PED-R1'), { status: 'facturado', invoiceRef: 'TR-PED-R1' }));
     await assertFails(updateDoc(doc(edu, 'orders', 'PED-V1'), { status: 'facturado', invoiceRef: 'TR-PED-V1' }));
     await assertSucceeds(updateDoc(doc(as('u-lucy', 'tienda'), 'orders', 'PED-R2'), { status: 'entregado' }));
@@ -404,5 +424,41 @@ describe('catálogo de procesos', () => {
     await assertFails(setDoc(doc(miguel, 'processes', 'p-1'), proc('u-miguel', { updatedBy: 'u-miguel' })));
     const { deleteDoc } = await import('firebase/firestore');
     await assertFails(deleteDoc(doc(miguel, 'processes', 'p-1')));
+  });
+});
+
+describe('sello de PIN en el servidor (DT-01)', () => {
+  it('sin sello, vencido, de otra acción, de otro pedido o de otra persona no sirve', async () => {
+    await seedOrder('PED-P1', 'u-alice');
+    await seedOrder('PED-P2', 'u-alice');
+    const alice = as('u-alice', 'vendedor');
+    await pin('u-alice', 'anular', 'PED-P1', -1000);
+    await assertFails(updateDoc(doc(alice, 'orders', 'PED-P1'), { status: 'anulado' }));
+    await pin('u-alice', 'crear_pedido');
+    await assertFails(updateDoc(doc(alice, 'orders', 'PED-P1'), { status: 'anulado' }));
+    await pin('u-alice', 'anular', 'PED-P2');
+    await assertFails(updateDoc(doc(alice, 'orders', 'PED-P1'), { status: 'anulado' }));
+    await pin('u-bob', 'anular', 'PED-P1');
+    await assertFails(updateDoc(doc(alice, 'orders', 'PED-P1'), { status: 'anulado' }));
+    await pin('u-alice', 'anular', 'PED-P1');
+    await assertSucceeds(updateDoc(doc(alice, 'orders', 'PED-P1'), { status: 'anulado' }));
+  });
+  it('superAdmin despacha sin factura solo con su sello; el despacho normal no lo pide', async () => {
+    await seedOrder('PED-S1', 'u-alice', { status: 'armado' });
+    await seedOrder('PED-S2', 'u-alice', { status: 'facturado', invoiceRef: 'FA-1' });
+    const ciro = as('u-ciro', 'superAdmin');
+    await assertFails(updateDoc(doc(ciro, 'orders', 'PED-S1'), { status: 'despachado' }));
+    await pin('u-ciro', 'despachar_sin_factura', 'PED-S1');
+    await assertSucceeds(updateDoc(doc(ciro, 'orders', 'PED-S1'), { status: 'despachado' }));
+    await assertSucceeds(updateDoc(doc(as('u-dan', 'reparto'), 'orders', 'PED-S2'), { status: 'despachado' }));
+  });
+  it('el armado que rebaja cantidades y el «Visto» no piden PIN; el sello no se puede falsificar', async () => {
+    await seedOrder('PED-A1', 'u-alice', { status: 'en_armado' });
+    await assertSucceeds(updateDoc(doc(as('u-edu', 'despacho'), 'orders', 'PED-A1'), { status: 'armado', lines: [{ productId: 'p', qty: 1 }], changeNotice: { for: 'venta', at: 2, by: 'u-edu' } }));
+    await assertSucceeds(updateDoc(doc(as('u-alice', 'vendedor'), 'orders', 'PED-A1'), { changeNotice: null, updatedAt: 3 }));
+    await assertFails(setDoc(doc(as('u-alice', 'vendedor'), 'pinProofs', 'u-alice'), { action: 'anular', ref: 'PED-A1', expiresAt: Timestamp.fromMillis(Date.now() + 60_000) }));
+    await pin('u-alice', 'anular', 'PED-A1');
+    await assertSucceeds(getDoc(doc(as('u-alice', 'vendedor'), 'pinProofs', 'u-alice')));
+    await assertFails(getDoc(doc(as('u-bob', 'vendedor'), 'pinProofs', 'u-alice')));
   });
 });

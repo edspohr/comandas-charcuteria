@@ -4,7 +4,7 @@ Actualizado al 03-11-2026, versión 1.0. Prioridad: **Alta** = riesgo de datos o
 
 | ID | Prioridad | Tema | Resumen |
 |---|---|---|---|
-| DT-01 | Alta | Seguridad | El PIN de acciones en la app no lo exigen las reglas de Firestore (producción e insumos ya lo validan en el servidor desde el 16 y el 02-12) |
+| DT-01 | ~~Alta~~ Resuelta 02-12 | Seguridad | El PIN de acciones en la app no lo exigen las reglas de Firestore |
 | DT-02 | Media | Mantención | Matriz de permisos triplicada a mano |
 | DT-03 | Media | Consistencia | Reasignación FIFO implementada en cliente y servidor |
 | DT-04 | ~~Media~~ Resuelta 02-12 | Consistencia | Bitácora de producción no atómica con la recepción en Bsale |
@@ -23,7 +23,10 @@ Actualizado al 03-11-2026, versión 1.0. Prioridad: **Alta** = riesgo de datos o
 
 ---
 
-### DT-01 · El PIN de acciones en la app no lo exigen las reglas · Alta
+### DT-01 · El PIN de acciones en la app no lo exigen las reglas · Resuelta el 02-12
+**02-12:** `verifyPin` escribe en el servidor `pinProofs/{uid}` con la acción, el pedido y un vencimiento de 3 minutos; solo el servidor puede escribirlo. Las reglas de `orders` lo exigen para crear, modificar, eliminar, anular, aprobar o rechazar excepciones, despachar sin factura, traslado y salida de muestras (`orderPinOk`). Producción, insumos y escrituras a Bsale ya validaban el PIN en sus funciones. Vincular documentos va por `bsaleLinkDocument` en el servidor.
+
+Situación original:
 En anular, vincular, enviar pedido, cargar producción con Bsale apagado, despachar sin factura y aprobar, la app llama a `verifyPin` y **después** escribe en Firestore. Las reglas no comprueban que hubo un PIN reciente: un cliente modificado podría escribir sin PIN, aunque solo dentro de lo que su perfil ya permite. Las escrituras a Bsale sí verifican el PIN en el servidor.
 **Propuesta:** mover estas acciones a Cloud Functions que verifiquen el PIN y escriban, o hacer que `verifyPin` emita un sello de corta duración (`pinProofs/{uid}` con `at` y `action`) que las reglas exijan.
 

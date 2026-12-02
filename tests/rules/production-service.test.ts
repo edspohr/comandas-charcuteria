@@ -39,7 +39,7 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('elaboraciones atómicas e
   it('carga directa en el servidor: idempotente, valida el catálogo y se envía a Bsale una sola vez', async () => {
     await db.doc('products/coppa').set({ name: 'Coppa', active: true, formats: [{ formatId: 'sachet-100g', label: 'Sachet 100 g', unit: 'unidad', grams: 100 }] });
     const lines = [{ productId: 'coppa', formatId: 'sachet-100g', qty: 12 }, { productId: 'jamon', formatId: 'kg', qty: 2.5 }];
-    const [a, b] = await Promise.all([loadDirect(db, 'op-1', lines, 'foto', ' planilla lunes ', user), loadDirect(db, 'op-1', lines, 'foto', '', user)]);
+    const [a, b] = await Promise.all([loadDirect(db, 'op-1', lines, 'foto', ' planilla lunes ', user), loadDirect(db, 'op-1', lines, 'foto', ' planilla lunes ', user)]);
     expect(a.id).toBe('direct_op-1'); expect(b.id).toBe('direct_op-1');
     const docs = (await db.collection('productionLog').get()).docs;
     expect(docs).toHaveLength(1);

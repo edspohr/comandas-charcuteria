@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
 import { initializeApp as initializeAdmin, deleteApp as deleteAdmin } from 'firebase-admin/app';
-import { getFirestore as adminFirestore } from 'firebase-admin/firestore';
+import { getFirestore as adminFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getAuth as adminAuth } from 'firebase-admin/auth';
 import { deleteApp, type FirebaseApp } from 'firebase/app';
 
@@ -12,6 +12,8 @@ const line={productId:'qa-product',productName:'Producto QA',formatId:'kg',forma
 const input=(qty=3,stockSource:'fabrica'|'tienda'='fabrica')=>({client,stockSource,lines:[{...line,qty}],requestedDate:'2026-11-13',deliveryMode:'despacho' as const,deliveryWindow:{note:'En la mañana'},source:'app' as const});
 let adm:ReturnType<typeof initializeAdmin>, db:ReturnType<typeof adminFirestore>;
 const apps:FirebaseApp[]=[];
+// Sello que verifyPin escribe en el servidor tras validar el PIN (DT-01).
+const pin=(uid:string,action:string,ref='')=>db.doc(`pinProofs/${uid}`).set({action,ref,at:Timestamp.now(),expiresAt:Timestamp.fromMillis(Date.now()+180_000)});
 async function session(uid:string){
  const mod=await import(`../../private/qa-runtime/bundles/${uid}.mjs`);
  await mod.qaAuth.signInWithEmailAndPassword(mod.auth,`${uid}@qa.invalid`,'qa-password-4827');
@@ -35,6 +37,7 @@ describe.skipIf(!enabled)('flujos reales del SDK contra emuladores, sin Bsale re
   await db.doc('clients/qa-client').set({...client,ownerUid:'seller-b'});
   await db.doc('products/qa-product').set({id:'qa-product',name:'Producto QA',active:true,discontinued:false,category:'qa',formats:[line.format]});
   await db.doc('stock/qa-product__kg').set({productId:'qa-product',formatId:'kg',onHand:10,reserved:0,storeOnHand:8,storeReserved:0});
+  await Promise.all(['seller-a','seller-b'].map(u=>pin(u,'crear_pedido')));
  });
  afterAll(async()=>{await Promise.all(apps.map(deleteApp));await deleteAdmin(adm);});
  it('un vendedor busca y toma pedidos de la cartera de otro; reserva sin rebajar Bsale',async()=>{
@@ -75,13 +78,16 @@ describe.skipIf(!enabled)('flujos reales del SDK contra emuladores, sin Bsale re
  });
  it('editar y anular liberan sólo la reserva de la sucursal correcta',async()=>{
   const a=await session('seller-a');const r=await a.orders.createOrder('seller-a',input(3,'tienda'));
+  await pin('seller-a','modificar_pedido',r.orderId);
   await a.orders.editOrderLines(r.orderId,[{...line,qty:1}],'seller-a');
   expect((await db.doc('stock/qa-product__kg').get()).data()).toMatchObject({reserved:0,storeReserved:1});
+  await pin('seller-a','anular',r.orderId);
   await a.orders.anularOrder(r.orderId,'seller-a','prueba QA');
   expect((await db.doc('stock/qa-product__kg').get()).data()).toMatchObject({onHand:10,reserved:0,storeOnHand:8,storeReserved:0});
  });
  it('el otro vendedor no puede modificar ni anular el pedido',async()=>{
   const a=await session('seller-a'),b=await session('seller-b');const r=await a.orders.createOrder('seller-a',input());
+  await pin('seller-b','anular',r.orderId);
   await expect(b.orders.anularOrder(r.orderId,'seller-b','no autorizado')).rejects.toThrow();
   expect((await db.doc(`orders/${r.orderId}`).get()).get('status')).toBe('confirmado');
  });

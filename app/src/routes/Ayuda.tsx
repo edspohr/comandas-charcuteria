@@ -136,7 +136,7 @@ const GUIDES: Record<Role, Guide> = {
       '«Laboratorio»: escanee etiquetas o elija fotos y PDF para ver qué lee la app. No crea compras ni stock.',
     ]],
     ['Personas', ['«Usuarios» → «+ Agregar persona» o «Invitar con su historial» (trae los pedidos y la cartera de WhatsApp). Cada persona crea su PIN al entrar. Aquí se desactiva a alguien o se borra su PIN.']],
-    ['Gestión', ['«Panel de gestión»: ventas de Bsale, margen, clientes, vendedores, stock y muestras (incluye kg de muestra por cliente nuevo). «Catálogo»: qué productos se ofrecen en pedidos.']],
+    ['Gestión', ['«Panel de gestión»: ventas de Bsale, margen, clientes, vendedores, stock y muestras (incluye kg de muestra por cliente nuevo). La pestaña «Producción» muestra qué parte de los kilos vendidos tiene costo real de producción (meta 80 %), el rendimiento por proceso contra lo esperado y el tiempo de registro de una compra. «Catálogo»: qué productos se ofrecen en pedidos.']],
     ['Facturar después de entregar', ['Desde «Facturar» puede «Despachar sin factura»; al entregarse aparece «Facturar» en Cerrado.']],
   ] },
   consultor: { title: 'Consulta', sections: [

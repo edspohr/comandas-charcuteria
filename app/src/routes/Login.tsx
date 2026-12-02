@@ -325,7 +325,7 @@ const AREAS: Array<{ title: string; intro: string; features: Feature[] }> = [
     title: 'Gestión y control',
     intro: 'Para los dueños y quien audita.',
     features: [
-      { icon: <IconChart />, title: 'Panel de gestión', text: 'Dos años de ventas de Bsale: margen, productos ABC, clientes en riesgo, vendedores, estacionalidad, muestras que terminan en venta y un explorador con exportación a Excel.' },
+      { icon: <IconChart />, title: 'Panel de gestión', text: 'Dos años de ventas de Bsale: margen, productos ABC, clientes en riesgo, vendedores, estacionalidad, muestras que terminan en venta y un explorador con exportación a Excel. En «Producción», el costo real por kilo de cada producto, qué parte de lo vendido ya tiene ese costo y el rendimiento de cada proceso.' },
       { icon: <IconWindow />, title: 'Ventana a Bsale', text: 'Documentos, stock, clientes y productos de Bsale en modo solo lectura, sin entrar a Bsale.' },
       { icon: <IconShield />, title: 'PIN y trazabilidad', text: 'Cada acción importante se confirma con el PIN personal y queda a nombre de quien la hizo. Cada escritura en Bsale queda en una bitácora. La app se bloquea tras 30 minutos sin uso.' },
       { icon: <IconKey />, title: 'Usuarios y perfiles', text: 'Super administración invita a cada persona con su perfil; quien vendía por WhatsApp entra con su historial y su cartera. El consultor ve todo sin poder modificar nada.' },

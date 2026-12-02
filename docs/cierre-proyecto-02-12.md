@@ -53,7 +53,7 @@ Al 02-12-2026. Actualiza [analisis-contrato-vs-entrega.md](analisis-contrato-vs-
 | M3-a | Puesta en marcha | En curso | **Hecha en pedidos; no hecha en producción** | Ver la sección 3 |
 | M3-b | Toma de inventario | No cumplido | **Excluido del alcance (02-12)** | No se pudo coordinar con el cliente. Queda la carga de existencias iniciales de insumos (`supplyInitialStock`). Una carga masiva de inventario se cotiza aparte |
 | M3-c/d | Personal capacitado, uso autónomo | Pendiente | **Parcial, adopción baja** | 16 cuentas creadas. El uso se concentra en Rafael. Producción no registra elaboraciones |
-| KPI-1 | Costo real de producción del 80 % del volumen | No cumplido | **Capacidad lista, sin medición** | El cierre de cada elaboración calcula el costo neto de los insumos por kg y lo reparte por peso (CSV). No incluye mano de obra ni energía. Sin elaboraciones reales, no hay cifra |
+| KPI-1 | Costo real de producción del 80 % del volumen | No cumplido | **Medible desde el 02-12 (Panel → Producción); sin datos reales** | El cierre de cada elaboración calcula el costo neto de los insumos por kg y lo reparte por peso (CSV). No incluye mano de obra ni energía. Sin elaboraciones reales, no hay cifra |
 | KPI-2 | Rendimiento y merma por proceso | No cumplido | **Capacidad lista, sin medición** | Rendimiento % y diferencia de kg por elaboración. Falta agruparlos por proceso: el proceso es texto libre |
 | KPI-3 | Menos tiempo para registrar una compra | No cumplido | **No medido** | El flujo existe, pero no hay medición de base ni posterior |
 | §9 | Supuesto: la API de Bsale permite actualizar stock | Parcial | **Parcial** | Escritura probada solo contra un Bsale simulado; el registro de escrituras en producción sigue vacío |
@@ -62,7 +62,7 @@ Al 02-12-2026. Actualiza [analisis-contrato-vs-entrega.md](analisis-contrato-vs-
 - **Cumplidos:** 3 de 12 (I-3a, I-4 y la puesta en marcha de pedidos).
 - **Cumplidos en software, sin operación:** I-1, I-2, KPI-1 y KPI-2.
 - **Parciales:** I-3b, I-5 y M3-c/d.
-- **Sin medir:** KPI-3 (el tiempo de cada recepción ya se registra; falta el informe A2).
+- **Sin medir:** KPI-3. Se mide desde el 02-12 en Panel → Producción, pero todavía no hay recepciones reales.
 - **Excluido el 02-12:** M3-b, la toma de inventario.
 
 ---
@@ -167,8 +167,8 @@ La adopción depende del cliente y se discute aparte. Aquí está solo lo que le
 
 | # | Brecha | Por qué falta | Esfuerzo est. |
 |---|---|---|---|
-| A1 | ~~Catálogo de procesos~~ **Hecho el 02-12** | Colección `processes`, pantalla Procesos, elaboración que elige y escala la receta, resultados por proceso con desvío contra lo esperado; reglas y 6 pruebas nuevas. Falta desplegar | — |
-| A2 | **Informe productivo en el Panel** | Los datos se capturan (`productionBatches`, `supplyLots`, `durationSec` de cada recepción en `Recibir.tsx:613`), pero solo salen en un CSV por elaboración. Faltan cuatro vistas: costo de insumos por kg por producto; rendimiento y diferencia por proceso contra lo esperado; **cobertura de kilos vendidos con costo calculado**, que es la vara del 80 %; y **tiempo promedio de registro de una compra** (KPI-3) | 2–3 días |
+| A1 | ~~Catálogo de procesos~~ **Hecho el 02-12** | Colección `processes`, pantalla Procesos, elaboración que elige y escala la receta, resultados por proceso con desvío contra lo esperado; reglas y 6 pruebas nuevas. Desplegado el 02-12. En producción se creó el proceso de ejemplo «Jamón cocido (EJEMPLO)» con 4 insumos sin stock, para que Yury cargue los procesos reales | — |
+| A2 | ~~Informe productivo en el Panel~~ **Hecho el 02-12** (Panel de gestión → Producción) | Los datos se capturan (`productionBatches`, `supplyLots`, `durationSec` de cada recepción en `Recibir.tsx:613`), pero solo salen en un CSV por elaboración. Faltan cuatro vistas: costo de insumos por kg por producto; rendimiento y diferencia por proceso contra lo esperado; **cobertura de kilos vendidos con costo calculado**, que es la vara del 80 %; y **tiempo promedio de registro de una compra** (KPI-3) | 2–3 días |
 | A3 | ~~Toma de inventario~~ | **Excluida del alcance el 02-12** por falta de coordinación con el cliente. Una carga masiva se ve aparte | — |
 | A4 | **Una sola vía para cargar producción** | La carga directa (`loadProduction`, desde el cliente) convive con las elaboraciones. No consume insumos y no es atómica con Bsale (DT-04). Hay que pasarla al servidor o dejarla como una elaboración sin insumos explícita, para que no rompa los KPI | 1 día |
 
@@ -207,12 +207,12 @@ El código existe, pero nunca se ejecutó contra el sistema real. Cada prueba ne
 
 | Bloque | Esfuerzo |
 |---|---|
-| A (contrato) | 3–4 días hábiles (A2 y A4) |
+| A (contrato) | ~1 día (A4) |
 | C (robustez) | ~4,5 días |
 | B (pruebas en real) | ~2 días repartidos, más la ventana del cliente |
 | D (opcional) | ~3 días |
 
-**Mínimo para declarar la capacidad al 100 %:** A + B1 + C1 + C2. Son unos 6–8 días hábiles.
+**Mínimo para declarar la capacidad al 100 %:** A + B1 + C1 + C2. Son unos 4–5 días hábiles.
 
 ### Lo que no es técnico y queda del lado del cliente
 
@@ -248,9 +248,9 @@ Va en el acta como condición, no como pendiente de desarrollo:
 | Transformación con consumo de insumos | Elaboraciones, consumo FIFO por lote, rendimiento y costo por elaboración | 24 |
 | Procesos parametrizados | Catálogo de procesos con receta por tanda y rendimiento esperado (02-12) | 8 |
 | Producción terminada hacia Bsale | Recepción idempotente, lista para encender; hoy apagada | 12 |
+| Métricas del contrato | Panel → Producción: costo real/kg por producto, % de kilos vendidos con costo (meta 80 %), rendimiento por proceso, tiempo de registro de compras (02-12) | 12 |
 | Capacitación | Guía por perfil en la app y sesión de preguntas y respuestas | 8 |
-| **Subtotal entregado** | | **188** |
-| Pendiente: informe productivo (A2) | Costo por kg, rendimiento por proceso, cobertura del 80 %, tiempo de registro de compras | 12 |
+| **Subtotal entregado** | | **200** |
 | Excluido: toma de inventario | Fuera de alcance desde el 02-12 | — |
 
 ### 9.2 Alcance adicional entregado (no estaba en el contrato)
@@ -278,12 +278,12 @@ Va en el acta como condición, no como pendiente de desarrollo:
 
 | | HH ref. | % del total |
 |---|---|---|
-| Alcance original entregado | 188 | 31 % |
-| Alcance adicional entregado | 410 | 69 % |
-| **Total entregado** | **~600** | 100 % |
+| Alcance original entregado | 200 | 33 % |
+| Alcance adicional entregado | 410 | 67 % |
+| **Total entregado** | **~610** | 100 % |
 
-- El trabajo entregado equivale a unas **3,2 veces** el alcance original.
-- El alcance adicional por sí solo es **2,2 veces** el original.
+- El trabajo entregado equivale a unas **3 veces** el alcance original.
+- El alcance adicional por sí solo es **2 veces** el original.
 - Parte del adicional (cobranza, CRM) estaba en el backlog «fuera de alcance» de ~CLP 5,2 M, que nunca se cotizó.
 
 **Regla para las próximas revisiones de avance técnico:** mantener siempre estas dos tablas, actualizando el estado y las HH de cada ítem.

@@ -5,10 +5,10 @@ import { Metric } from '@/components/panel/PanelUI';
 
 // Panel de gestión: pestañas, formato de cifras, colores de gráficos y contexto común.
 
-export type Tab = 'resumen' | 'ventas' | 'productos' | 'clientes' | 'vendedores' | 'stock' | 'muestras' | 'explorador' | 'pedidos';
+export type Tab = 'resumen' | 'ventas' | 'productos' | 'clientes' | 'vendedores' | 'stock' | 'produccion' | 'muestras' | 'explorador' | 'pedidos';
 export const TABS: Array<[Tab, string]> = [
   ['resumen', 'Resumen'], ['ventas', 'Ventas'], ['productos', 'Productos'], ['clientes', 'Clientes'], ['vendedores', 'Vendedores'],
-  ['stock', 'Stock'], ['muestras', 'Muestras'], ['explorador', 'Explorador'], ['pedidos', 'Pedidos'],
+  ['stock', 'Stock'], ['produccion', 'Producción'], ['muestras', 'Muestras'], ['explorador', 'Explorador'], ['pedidos', 'Pedidos'],
 ];
 export const GOLD = '#a8834a';
 export const WOOD = '#4d3b28';

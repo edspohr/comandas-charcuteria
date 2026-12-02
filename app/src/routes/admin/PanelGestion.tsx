@@ -14,6 +14,7 @@ import { Clientes } from './panelGestion/Clientes';
 import { DetailDrawer } from './panelGestion/DetailDrawer';
 import { Explorador } from './panelGestion/Explorador';
 import { Muestras } from './panelGestion/Muestras';
+import { Produccion } from './panelGestion/Produccion';
 import { Productos } from './panelGestion/Productos';
 import { Resumen } from './panelGestion/Resumen';
 import { Stock } from './panelGestion/Stock';
@@ -134,6 +135,7 @@ function Gestion() {
       {tab === 'clientes' && <Clientes {...ctx} />}
       {tab === 'vendedores' && <Vendedores {...ctx} />}
       {tab === 'stock' && <Stock {...ctx} />}
+      {tab === 'produccion' && <Produccion {...ctx} map={map} />}
       {tab === 'muestras' && <Muestras {...ctx} map={map} />}
       {tab === 'explorador' && <Explorador {...ctx} />}
       {tab === 'pedidos' && <PanelPedidos embedded />}

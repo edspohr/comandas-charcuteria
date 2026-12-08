@@ -16,8 +16,9 @@ describe('lista de precios por pedido', () => {
     expect(priceFormat(sachet, 'detalle').priceCLP).toBe(3800);
     expect(priceFormat(granel, 'detalle').pricePerKgCLP).toBe(12000);
   });
-  it('sin precio detalle cae al mayorista', () => {
+  it('sin precio detalle (o en 0) cae al mayorista', () => {
     expect(priceFormat(pieza, 'detalle').pricePerKgCLP).toBe(16053);
+    expect(priceFormat({ ...sachet, retailPriceCLP: 0 }, 'detalle').priceCLP).toBe(3630);
   });
   it('valoriza el catálogo completo', () => {
     const p: Product = { id: 'v', name: 'Vienesa', category: 'x', active: true, discontinued: false, formats: [sachet, granel] };

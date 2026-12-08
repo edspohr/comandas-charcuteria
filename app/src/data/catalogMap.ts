@@ -173,7 +173,8 @@ export async function pullPricesFromBsale(products: Product[], map: CatalogMapEn
     const p = vById.get(m.variantId)?.priceCLP;
     if (p != null && !priceByKey.has(key)) priceByKey.set(key, p);
     const r = vById.get(m.variantId)?.retailPriceCLP;
-    if (r != null && !retailByKey.has(key)) retailByKey.set(key, r);
+    // Ceros de la lista tienda = sin precio detalle (queda el mayorista).
+    if (r != null && r > 0 && !retailByKey.has(key)) retailByKey.set(key, r);
   }
   let changed = 0;
   const b = writeBatch(db);

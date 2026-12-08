@@ -42,7 +42,8 @@ export function priceFormat(format: ProductFormat, list: PriceList | undefined):
   if (list !== 'detalle') return format;
   const byKg = format.priceCLP == null && format.pricePerKgCLP != null;
   const retail = byKg ? format.retailPricePerKgCLP : format.retailPriceCLP;
-  if (retail == null) return format;
+  // La lista tienda de Bsale trae ceros en lo que no vende: no es un precio.
+  if (retail == null || !(retail > 0)) return format;
   return byKg ? { ...format, pricePerKgCLP: retail } : { ...format, priceCLP: retail };
 }
 

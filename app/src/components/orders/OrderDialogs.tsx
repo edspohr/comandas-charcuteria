@@ -14,7 +14,7 @@ import { emitInvoice, previewInvoice, type InvoicePreview } from '@/data/bsaleOp
 import { callableMessage } from '@/data/userAdmin';
 import { useBsaleSettings } from '@/data/bsaleAdmin';
 import { describeFirestoreError } from '@/lib/errors';
-import { formatCLP } from '@/lib/pricing';
+import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 import type { Order } from '@/domain/types';
 import type { BsaleDocument } from '@/integrations/bsale/BsaleClient';
 
@@ -205,7 +205,7 @@ export function ApprovalDialog({ order, uid, onClose }: { order: Order; uid: str
       <div className="space-y-4">
         <div>
           <p className="font-semibold text-charcoal-900">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</p>
-          <p className="text-xs text-charcoal-500">{order.requestedDate}{order.receivingHours ? ` · ${order.receivingHours}` : ''}{order.totalCLP ? ` · ${formatCLP(order.totalCLP)}` : ''}</p>
+          <p className="text-xs text-charcoal-500">{order.requestedDate}{order.receivingHours ? ` · ${order.receivingHours}` : ''}{orderGrandTotal(order) ? ` · ${formatCLP(orderGrandTotal(order))}` : ''}</p>
         </div>
         <div className="rounded-md bg-brass-50 border border-brass-300 text-brass-800 px-3 py-2 text-sm space-y-0.5">
           {(a?.reasons ?? []).map((r) => <p key={r}>· {r}</p>)}
@@ -344,7 +344,7 @@ export function VincularDocumentoDialog({ order, uid, onClose, onLinked, onDefer
         <p className="text-sm text-charcoal-700">
           La venta se emite en el POS de Bsale. Elija el documento que corresponde a{' '}
           <span className="font-semibold">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</span>
-          {order.totalCLP ? <> · total esperado <span className="font-semibold">{formatCLP(order.totalCLP)}</span></> : null}.{' '}
+          {orderGrandTotal(order) ? <> · total esperado <span className="font-semibold">{formatCLP(orderGrandTotal(order))}</span>{order.shipping ? ` (incluye despacho ${formatCLP(order.shipping.amountCLP)})` : ''}</> : null}.{' '}
           {order.status === 'armado' ? <>Al vincularlo se libera la reserva y el pedido pasa a <em>facturado</em>.</> : <>Al vincularlo se libera la reserva; el pedido sigue <em>{ORDER_STATUS_LABEL[order.status].toLowerCase()}</em>, ahora con su documento.</>}
         </p>
         {!order.invoicingComplete && (

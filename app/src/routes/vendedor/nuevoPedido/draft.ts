@@ -1,4 +1,5 @@
 import { type StockSource } from '@/domain/stockSource';
+import { type PriceList, type ShippingCarrier } from '@/domain/types';
 import { type DraftLine } from '@/data/orders';
 import { defaultRequestedDate } from '@/domain/cutoff';
 import { type ExceptionKind } from '@/domain/exceptions';
@@ -28,6 +29,11 @@ export interface Draft {
   exceptionNote?: string;
   // Oportunidad comercial a la que pertenece (muestras o venta).
   opportunityId?: string;
+  // Lista de precios del pedido (sin valor = mayorista).
+  priceList?: PriceList;
+  // Despacho cobrado: quién despacha y cuánto (CLP con IVA; 0 = sin cobro).
+  shippingCarrier?: ShippingCarrier;
+  shippingAmount?: number;
   step: number;
 }
 

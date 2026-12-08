@@ -18,6 +18,7 @@ export interface BsaleSettings {
   factoryOfficeId?: number;   // sucursal cuyo stock respalda los pedidos
   storeOfficeId?: number;     // tienda (recibe traslados, vende por mesón)
   priceListId?: number;       // lista de precios para valorizar pedidos
+  retailPriceListId?: number; // lista detalle (tienda), elegible por pedido
   // Clasificación manual de tipos de documento por id (si el código SII no basta).
   docTypeKinds?: Record<string, DocKind>;
   // Cómo registrar un traslado fábrica → tienda.

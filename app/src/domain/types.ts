@@ -41,6 +41,9 @@ export interface ProductFormat {
   // valorization at order time before the packer weighs the piece.
   priceCLP?: number;
   pricePerKgCLP?: number;
+  // Precio detalle (lista "Precios tienda" de Bsale), misma forma que arriba.
+  retailPriceCLP?: number;
+  retailPricePerKgCLP?: number;
   avgWeightKg?: number;
   // Granel agregado por la app (domain/bulkFormats.ts): no tiene variante
   // Bsale propia hasta que administración la cree y la cruce; el precio por
@@ -177,8 +180,21 @@ export interface OrderChange { at: number; by: string; side: 'venta' | 'armado';
 // Aviso abierto: el otro lado todavía no lo ha visto.
 export interface ChangeNotice { for: 'venta' | 'armado'; at: number; by: string }
 
+// Lista con que se valoriza el pedido (08-12): mayorista (por defecto) o detalle.
+export type PriceList = 'mayorista' | 'detalle';
+export const PRICE_LIST_TEXT: Record<PriceList, string> = { mayorista: 'Mayorista', detalle: 'Detalle' };
+
+// Despacho cobrado (08-12): lo hace el equipo interno o el operador LOGIFLEX;
+// el monto lo ingresa quien toma el pedido. No es una línea: no reserva stock
+// ni pasa por armado, pero se suma al total a facturar.
+export type ShippingCarrier = 'interno' | 'logiflex';
+export const SHIPPING_CARRIER_TEXT: Record<ShippingCarrier, string> = { interno: 'Equipo interno', logiflex: 'LOGIFLEX' };
+export interface Shipping { carrier: ShippingCarrier; amountCLP: number }
+
 export interface Order {
   id: string;
+  priceList?: PriceList;
+  shipping?: Shipping;
   kind?: OrderKind;
   stockSource?: 'fabrica' | 'tienda';
   createdBy: string;

@@ -10,7 +10,7 @@ import { lineKey, sampleLabel } from '@/domain/samples';
 import { isSellable, type Order, type Product, type ProductFormat } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
 import { formatQty } from '@/lib/format';
-import { computeLineSubtotal, formatCLP } from '@/lib/pricing';
+import { computeLineSubtotal, formatCLP, priceProducts } from '@/lib/pricing';
 import { fold } from '@/lib/text';
 
 // Modificar un pedido antes de facturar (ADR-0018): cambiar cantidades,
@@ -20,7 +20,9 @@ import { fold } from '@/lib/text';
 const norm = fold;
 
 export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: string; onClose: () => void }) {
-  const { products } = useProducts();
+  const { products: catalogProducts } = useProducts();
+  // Productos nuevos se valorizan con la lista del pedido (mayorista o detalle).
+  const products = useMemo(() => priceProducts(catalogProducts, order.priceList), [catalogProducts, order.priceList]);
   const [lines, setLines] = useState<EditLine[]>(() => order.lines.map((l) => ({
     productId: l.productId, productName: l.productName, formatId: l.formatId, formatLabel: l.formatLabel, unit: l.unit,
     qty: l.qty, notes: l.notes, sample: l.sample, sampleGrams: l.sampleGrams,

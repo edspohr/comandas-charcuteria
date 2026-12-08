@@ -15,7 +15,7 @@ import { saveDraft } from '@/lib/draft';
 import { defaultRequestedDate } from '@/domain/cutoff';
 import { useSettings } from '@/data/settings';
 import { formatDateShort, formatQty, todayInSantiago } from '@/lib/format';
-import { formatCLP } from '@/lib/pricing';
+import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 
 const INVOICED = ['facturado', 'despachado', 'entregado'];
 const DAY = 24 * 60 * 60 * 1000;
@@ -171,7 +171,7 @@ export default function FichaCliente() {
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-xs text-charcoal-700 first-letter:uppercase">{formatDateShort(o.requestedDate)}</p>
-                  <p className="text-xs text-charcoal-300">{nameOf(o.createdBy)}{o.totalCLP ? ` · ${formatCLP(o.totalCLP)}` : ''}</p>
+                  <p className="text-xs text-charcoal-300">{nameOf(o.createdBy)}{orderGrandTotal(o) ? ` · ${formatCLP(orderGrandTotal(o))}` : ''}</p>
                 </div>
               </Link>
             </li>

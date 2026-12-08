@@ -8,7 +8,7 @@ import { computeLineSubtotal, formatCLP } from '@/lib/pricing';
 import { formatWindow, windowFilled } from '@/domain/delivery';
 import { autoReasons, EXCEPTION_KINDS } from '@/domain/exceptions';
 import { lineKey, sampleLabel } from '@/domain/samples';
-import { type Client, type StockDoc } from '@/domain/types';
+import { PRICE_LIST_TEXT, SHIPPING_CARRIER_TEXT, type Client, type StockDoc } from '@/domain/types';
 import { Draft } from './draft';
 
 // Paso 4 del pedido nuevo: resumen, condición especial y envío.
@@ -38,6 +38,7 @@ export function StepConfirmar({
   const anyPending = preview.some((p) => p.pending > 0);
   const autoExceptions = useMemo(() => autoReasons(draft.lines), [draft.lines]);
   const totalCLP = preview.reduce((s, p) => s + (p.subtotalCLP ?? 0), 0);
+  const shippingCLP = draft.deliveryMode === 'despacho' ? draft.shippingAmount ?? 0 : 0;
 
   return (
     <section className="space-y-4">
@@ -62,6 +63,9 @@ export function StepConfirmar({
               ? 'Retiro en tienda'
               : `Despacho · ${draft.deliveryAddress || client.address || 'sin dirección'}`}
           </p>
+          {draft.deliveryMode === 'despacho' && draft.shippingCarrier && (
+            <p className="text-xs text-charcoal-700 mt-0.5">Despacha {SHIPPING_CARRIER_TEXT[draft.shippingCarrier]} · {formatCLP(shippingCLP)}</p>
+          )}
           {windowFilled({ from: draft.deliveryFrom, to: draft.deliveryTo, note: draft.deliveryNote }) ? (
             <p className="text-xs text-charcoal-700 mt-0.5 font-medium">
               Horario · {formatWindow({ from: draft.deliveryFrom, to: draft.deliveryTo, note: draft.deliveryNote })}
@@ -89,7 +93,7 @@ export function StepConfirmar({
       </div>
 
       <div className="card p-4">
-        <p className="eyebrow mb-2">Líneas ({preview.length})</p>
+        <p className="eyebrow mb-2">Líneas ({preview.length}) · precio {PRICE_LIST_TEXT[draft.priceList ?? 'mayorista'].toLowerCase()}</p>
         <ul className="divide-y divide-charcoal-100">
           {preview.map((p) => (
             <li key={lineKey(p.line)} className="py-2.5 first:pt-0 last:pb-0 text-sm">
@@ -116,10 +120,16 @@ export function StepConfirmar({
             </li>
           ))}
         </ul>
-        {totalCLP > 0 && (
+        {shippingCLP > 0 && (
+          <div className="mt-3 pt-3 border-t border-charcoal-100 flex items-center justify-between text-sm text-charcoal-700">
+            <span>Despacho {draft.shippingCarrier ? SHIPPING_CARRIER_TEXT[draft.shippingCarrier] : ''}</span>
+            <span>{formatCLP(shippingCLP)}</span>
+          </div>
+        )}
+        {totalCLP + shippingCLP > 0 && (
           <div className="mt-3 pt-3 border-t border-charcoal-100 flex items-center justify-between">
             <span className="eyebrow">Total estimado</span>
-            <span className="text-lg font-semibold text-charcoal-900 tracking-display">{formatCLP(totalCLP)}</span>
+            <span className="text-lg font-semibold text-charcoal-900 tracking-display">{formatCLP(totalCLP + shippingCLP)}</span>
           </div>
         )}
       </div>

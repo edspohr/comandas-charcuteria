@@ -129,6 +129,10 @@ export async function runDiagnostic(api: BsaleApi, by: string): Promise<Diagnost
   const priceListId = settings.priceListId ?? (factoryDefaultPL ? Number(factoryDefaultPL) : (activePL[0] ? Number(activePL[0].id) : undefined));
   const prices = priceListId ? await safe('precios', () => api.getAll<RawPriceDetail>(`/price_lists/${priceListId}/details.json`)) : [];
   const priceByVariant = new Map(prices.map((p) => [String(p.variant?.id), p]));
+  // Lista detalle: la de la tienda (o la configurada), para pedidos a precio detalle.
+  const retailPriceListId = settings.retailPriceListId ?? (() => { const id = offices.find((o) => o.id === settings.storeOfficeId)?.defaultPriceList; return id ? Number(id) : undefined; })();
+  const retailPrices = retailPriceListId && retailPriceListId !== priceListId ? await safe('precios detalle', () => api.getAll<RawPriceDetail>(`/price_lists/${retailPriceListId}/details.json`)) : [];
+  const retailByVariant = new Map(retailPrices.map((p) => [String(p.variant?.id), p]));
 
   const nowS = Math.floor(Date.now() / 1000);
   const docs = await safe('documentos 90 días', () => fetchDocumentsInRange(api, nowS - 90 * 86400, nowS));
@@ -161,6 +165,8 @@ export async function runDiagnostic(api: BsaleApi, by: string): Promise<Diagnost
       priceListId,
       priceCLP: price?.variantValueWithTaxes,
       netPriceCLP: price?.variantValue,
+      retailPriceListId,
+      retailPriceCLP: retailByVariant.get(String(v.id))?.variantValueWithTaxes,
     });
   }
   const byVariant = new Map<string, Record<string, { quantity: number; reserved: number; available: number }>>();

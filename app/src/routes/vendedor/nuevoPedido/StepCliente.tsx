@@ -11,7 +11,7 @@ import { type Client } from '@/domain/types';
 // ---------- Step 1: Cliente ----------
 
 export function StepCliente({
-  clients, uid, selectedId, onSelect, onRepeat, canRepeat, onSelfSamples,
+  clients, uid, selectedId, onSelect, onRepeat, canRepeat, onSelfSamples, shopClient,
 }: {
   clients: Client[];
   uid: string;
@@ -20,6 +20,7 @@ export function StepCliente({
   onRepeat: () => void;
   canRepeat: boolean;
   onSelfSamples?: () => void;
+  shopClient?: Client | null;
 }) {
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
@@ -43,6 +44,13 @@ export function StepCliente({
           className="field h-12 text-base"
         />
       </div>
+
+      {shopClient && !q.trim() && (
+        <button type="button" onClick={() => onSelect(shopClient)} className="w-full card px-3.5 py-3 text-left border-charcoal-300 hover:border-brass-500">
+          <span className="block text-sm font-semibold text-charcoal-900">Pedir reposición para la tienda</span>
+          <span className="block text-xs text-charcoal-500 mt-0.5">Sale de fábrica hacia {shopClient.fantasyName ?? shopClient.name}.</span>
+        </button>
+      )}
 
       {onSelfSamples && !q.trim() && (
         <button type="button" onClick={onSelfSamples} className="w-full card px-3.5 py-3 text-left border-brass-300 hover:border-brass-500">

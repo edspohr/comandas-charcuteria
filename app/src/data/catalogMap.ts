@@ -35,6 +35,8 @@ export interface BsaleVariantMirror {
   stockControl: boolean;
   allowDecimal: boolean;
   priceCLP?: number;
+  // Precio con IVA en la lista detalle (tienda).
+  retailPriceCLP?: number;
   netPriceCLP?: number;
 }
 
@@ -163,26 +165,39 @@ export async function createProductFromBsale(variants: BsaleVariantMirror[], by:
 // confirmados). Devuelve cuántos formatos cambiaron.
 export async function pullPricesFromBsale(products: Product[], map: CatalogMapEntry[], variants: BsaleVariantMirror[]): Promise<number> {
   const priceByKey = new Map<string, number>();
+  const retailByKey = new Map<string, number>();
   const vById = new Map(variants.map((v) => [v.variantId, v]));
   for (const m of map) {
     if (m.status !== 'confirmado' || !m.productId || !m.formatId) continue;
+    const key = `${m.productId}__${m.formatId}`;
     const p = vById.get(m.variantId)?.priceCLP;
-    if (p != null && !priceByKey.has(`${m.productId}__${m.formatId}`)) priceByKey.set(`${m.productId}__${m.formatId}`, p);
+    if (p != null && !priceByKey.has(key)) priceByKey.set(key, p);
+    const r = vById.get(m.variantId)?.retailPriceCLP;
+    if (r != null && !retailByKey.has(key)) retailByKey.set(key, r);
   }
   let changed = 0;
   const b = writeBatch(db);
   for (const p of products) {
     let touched = false;
     const formats = p.formats.map((f) => {
-      const price = priceByKey.get(`${p.id}__${f.formatId}`);
-      if (price == null) return f;
+      const key = `${p.id}__${f.formatId}`;
+      const price = priceByKey.get(key);
+      const retail = retailByKey.get(key);
+      if (price == null && retail == null) return f;
       const byKg = f.unit === 'kg' || f.formatId === 'pieza' || f.pricePerKgCLP != null;
-      const current = byKg ? f.pricePerKgCLP : f.priceCLP;
-      // Un granel derivado que ya tiene variante cruzada deja de ser derivado.
-      const { derived, ...rest } = f;
-      if (current === price && !derived) return f;
+      let next: ProductFormat = f;
+      if (price != null) {
+        const current = byKg ? f.pricePerKgCLP : f.priceCLP;
+        // Un granel derivado que ya tiene variante cruzada deja de ser derivado.
+        const { derived, ...rest } = f;
+        if (current !== price || derived) next = byKg ? { ...rest, pricePerKgCLP: price } : { ...rest, priceCLP: price };
+      }
+      if (retail != null && (byKg ? next.retailPricePerKgCLP : next.retailPriceCLP) !== retail) {
+        next = byKg ? { ...next, retailPricePerKgCLP: retail } : { ...next, retailPriceCLP: retail };
+      }
+      if (next === f) return f;
       touched = true; changed++;
-      return byKg ? { ...rest, pricePerKgCLP: price } : { ...rest, priceCLP: price };
+      return next;
     });
     if (touched) b.update(doc(db, 'products', p.id), { formats });
   }

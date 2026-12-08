@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import OrderTotal from '@/components/orders/OrderTotal';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '@/components/ui/Button';
 import SampleTag from '@/components/orders/SampleTag';
@@ -308,12 +309,7 @@ export default function DetalleArmado() {
             </div>
           );
         })}
-        {order.totalCLP != null && order.totalCLP > 0 && (
-          <div className="p-4 border-t border-charcoal-100 flex items-center justify-between">
-            <span className="eyebrow">Total {order.status === 'armado' ? 'a facturar' : 'estimado'}</span>
-            <span className="text-lg font-semibold text-charcoal-900 tracking-display">{formatCLP(order.totalCLP)}</span>
-          </div>
-        )}
+        <OrderTotal order={order} label={order.status === 'armado' ? 'Total a facturar' : 'Total estimado'} />
       </div>
 
       {error && (

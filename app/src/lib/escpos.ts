@@ -37,7 +37,8 @@ export function ticketsToEscPos(tickets: TicketRow[][], opts: EscPosOptions): Ui
     for (const r of rows) {
       if (r.kind === 'rule') { cmd(ESC, 0x61, 0); line('-'.repeat(opts.width)); continue; }
       if (r.kind === 'title') { cmd(ESC, 0x61, 1, GS, 0x21, 0x11, ESC, 0x45, 1); wrap(r.text, Math.floor(opts.width / 2)).forEach(line); cmd(GS, 0x21, 0, ESC, 0x45, 0); continue; }
-      if (r.kind === 'big') { cmd(ESC, 0x61, 0, GS, 0x21, 0x01, ESC, 0x45, 1); wrap(r.text, opts.width).forEach(line); cmd(GS, 0x21, 0, ESC, 0x45, 0); continue; }
+      // Cliente en doble ancho y alto, como el número: se lee desde lejos.
+      if (r.kind === 'big') { cmd(ESC, 0x61, 0, GS, 0x21, 0x11, ESC, 0x45, 1); wrap(r.text, Math.floor(opts.width / 2)).forEach(line); cmd(GS, 0x21, 0, ESC, 0x45, 0); continue; }
       if (r.kind === 'text') { cmd(ESC, 0x61, r.center ? 1 : 0, ESC, 0x45, r.bold ? 1 : 0); wrap(r.text, opts.width).forEach(line); cmd(ESC, 0x45, 0); continue; }
       cmd(ESC, 0x61, 0, ESC, 0x45, 1);
       itemLines(r.qty, r.text, opts.width).forEach((t, i) => { if (i === 1) cmd(ESC, 0x45, 0); line(t); });

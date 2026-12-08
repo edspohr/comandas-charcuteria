@@ -1,7 +1,7 @@
 import type { Order } from './types';
 import { sampleLabel } from './samples';
 import { windowTimes } from './delivery';
-import { formatQty } from '@/lib/format';
+import { formatQty } from '../lib/format';
 
 // Comanda impresa para pegar en el paquete (visita del 05-11, Fase 3): una
 // por pedido, en texto de ancho fijo para una térmica de 80 mm (48
@@ -24,10 +24,11 @@ function dayLabel(iso: string): string {
 
 export function ticketFor(o: Order, names: { seller: string; packer?: string }, now = new Date()): TicketRow[] {
   const client = o.clientSnapshot.fantasyName ?? o.clientSnapshot.name;
-  const when = [dayLabel(o.requestedDate), windowTimes(o.deliveryWindow) || o.deliveryWindow?.note || o.receivingHours || '', o.deliveryMode === 'retiro' ? 'RETIRO' : 'DESPACHO'].filter(Boolean).join(' · ');
+  const when = [dayLabel(o.requestedDate), windowTimes(o.deliveryWindow) || o.deliveryWindow?.note || o.receivingHours || '', o.deliveryMode === 'retiro' ? 'RETIRO' : o.shipping ? `DESPACHO ${o.shipping.carrier === 'logiflex' ? 'LOGIFLEX' : 'INTERNO'}` : 'DESPACHO'].filter(Boolean).join(' · ');
   const rows: TicketRow[] = [
     { kind: 'text', text: 'LA CHARCUTERIA ARTESANAL', center: true },
-    { kind: 'title', text: o.id.replace(/^PED-\d{4}-/, '#') },
+    // Lo primero que busca armado (Eduannis, 07-12): número y cliente, grandes.
+    { kind: 'title', text: `PEDIDO ${o.id.replace(/^PED-\d{4}-/, '#')}` },
     { kind: 'big', text: client },
   ];
   if (o.clientSnapshot.fantasyName && o.clientSnapshot.fantasyName !== o.clientSnapshot.name) rows.push({ kind: 'text', text: o.clientSnapshot.name });

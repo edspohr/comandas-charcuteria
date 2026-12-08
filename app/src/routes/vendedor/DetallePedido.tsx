@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import OrderTotal from '@/components/orders/OrderTotal';
 import SampleTag from '@/components/orders/SampleTag';
 import { lineKey, sampleLabel } from '@/domain/samples';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -119,12 +120,7 @@ export default function DetallePedido() {
             </li>
           ))}
         </ul>
-        {order.totalCLP != null && order.totalCLP > 0 && (
-          <div className="p-4 border-t border-charcoal-100 flex items-center justify-between">
-            <span className="eyebrow">Total</span>
-            <span className="text-lg font-semibold text-charcoal-900 tracking-display">{formatCLP(order.totalCLP)}</span>
-          </div>
-        )}
+        <OrderTotal order={order} />
       </div>
 
       <ChangesHistory order={order} nameOf={nameOf} />

@@ -16,10 +16,10 @@ import {
   limit,
 } from 'firebase/firestore';
 import { db, functions } from './firebase';
-import type { Client, Order, OrderLine, OrderStatus, Product, ProductFormat, StockDoc, StockMovement } from '@/domain/types';
+import type { Client, Order, OrderLine, OrderStatus, PriceList, Product, ProductFormat, Shipping, StockDoc, StockMovement } from '@/domain/types';
 import { stockDocId } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
-import { computeLineSubtotal } from '@/lib/pricing';
+import { computeLineSubtotal, priceFormat } from '@/lib/pricing';
 import { DOCUMENTS_PATH, isRealBsale } from '@/integrations/bsale/client';
 import { hasSamples, isSampleOnly, isSellerSamplesClientId, lineKey } from '@/domain/samples';
 import { isEditable, packingReductions, planLineEdit, type EditLine } from '@/domain/orderEdit';
@@ -88,6 +88,9 @@ export interface DraftOrderInput {
   rawText?: string;
   // Oportunidad comercial a la que pertenece (muestras o venta).
   opportunityId?: string;
+  // Lista de precios (mayorista por defecto) y despacho cobrado.
+  priceList?: PriceList;
+  shipping?: Shipping;
 }
 
 export interface CreateOrderResult {
@@ -161,7 +164,9 @@ export async function createOrder(
           missing: pendingProductionQty,
         });
       }
-      const format = line.format ?? catalog.get(line.productId)?.formats.find(f => f.formatId === line.formatId);
+      const catalogFormat = catalog.get(line.productId)?.formats.find(f => f.formatId === line.formatId);
+      // line.format ya viene valorizado con la lista del borrador.
+      const format = line.format ?? (catalogFormat ? priceFormat(catalogFormat, input.priceList) : undefined);
       if (!line.sample && !format) throw new Error(`Vuelva a seleccionar el formato de ${line.productName}: no está disponible en el catálogo.`);
       const subtotalCLP = line.sample ? 0 : format ? computeLineSubtotal(format, line.qty) : undefined;
       const unitPriceSnapshotCLP = line.sample ? undefined : format?.priceCLP ?? format?.pricePerKgCLP;
@@ -193,6 +198,8 @@ export async function createOrder(
       stockSource,
       kind: input.client.isInternalShop ? 'reposicion' : enriched.every((l) => l.sample) ? 'muestras' : 'venta',
       createdBy: createdByUid,
+      ...(input.priceList === 'detalle' ? { priceList: 'detalle' as const } : {}),
+      ...(input.shipping && input.deliveryMode === 'despacho' ? { shipping: { carrier: input.shipping.carrier, amountCLP: Math.max(0, Math.round(input.shipping.amountCLP)) } } : {}),
       ...(sellerSamples ? { samplesHolderUid: createdByUid } : {}),
       clientId: input.client.id,
       clientSnapshot: {
@@ -478,11 +485,11 @@ export async function markArmado(
       let subtotalCLP = line.subtotalCLP;
       if (line.unitPriceSnapshotCLP != null) {
         if (line.unit === 'kg') {
-          subtotalCLP = packedQty * line.unitPriceSnapshotCLP;
+          subtotalCLP = Math.round(packedQty * line.unitPriceSnapshotCLP);
         } else if (p?.packedWeightKg != null && p.packedWeightKg > 0) {
-          subtotalCLP = p.packedWeightKg * line.unitPriceSnapshotCLP;
+          subtotalCLP = Math.round(p.packedWeightKg * line.unitPriceSnapshotCLP);
         } else if (line.subtotalCLP == null) {
-          subtotalCLP = packedQty * line.unitPriceSnapshotCLP;
+          subtotalCLP = Math.round(packedQty * line.unitPriceSnapshotCLP);
         }
       }
       const shortReason = p?.shortReason?.trim() || undefined;

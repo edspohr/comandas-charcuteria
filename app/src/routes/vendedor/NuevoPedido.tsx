@@ -19,6 +19,8 @@ import { defaultRequestedDate, minRequestedDate } from '@/domain/cutoff';
 import { describeFirestoreError } from '@/lib/errors';
 import { windowFilled } from '@/domain/delivery';
 import { sellerSamplesClient } from '@/domain/samples';
+import { priceProducts } from '@/lib/pricing';
+import PriceListToggle from '@/components/orders/PriceListToggle';
 import { StepCliente } from './nuevoPedido/StepCliente';
 import { StepConfirmar } from './nuevoPedido/StepConfirmar';
 import { StepEntrega } from './nuevoPedido/StepEntrega';
@@ -45,15 +47,14 @@ export default function NuevoPedido() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { clients: allClients } = useClients();
-  // Tienda solo pide reposición para la tienda propia: el cliente viene dado.
+  const { clients } = useClients();
+  // Tienda toma pedidos de clientes como un vendedor y además pide reposición
+  // para la tienda propia: la tienda aparece como atajo, no como único cliente.
   const isTienda = current!.appUser.role === 'tienda';
-  const clients = useMemo(() => (isTienda ? allClients.filter((c) => c.isInternalShop) : allClients), [allClients, isTienda]);
-  useEffect(() => {
-    if (!isTienda || draft.clientId || clients.length === 0) return;
-    setDraft((d) => ({ ...d, clientId: clients[0].id, stockSource: 'fabrica', deliveryMode: 'despacho', step: Math.max(d.step, 2) }));
-  }, [isTienda, clients, draft.clientId]);
-  const { products } = useProducts();
+  const shopClient = useMemo(() => (isTienda ? clients.find((c) => c.isInternalShop) ?? null : null), [clients, isTienda]);
+  const { products: catalogProducts } = useProducts();
+  // Catálogo valorizado con la lista del pedido (mayorista o detalle).
+  const products = useMemo(() => priceProducts(catalogProducts, draft.priceList), [catalogProducts, draft.priceList]);
   useEffect(() => {
     setDraft(d => {
       const lines = withDraftFormats(d.lines, products);
@@ -63,7 +64,7 @@ export default function NuevoPedido() {
   const { stock: allStock } = useAllStock();
   const stock = useMemo(() => stockForSource(allStock, draft.stockSource), [allStock, draft.stockSource]);
   // Muestras a nombre del vendedor (sin cliente): un cliente virtual propio.
-  const canSelfSamples = can(current!.appUser.role, 'order.create') && !isTienda;
+  const canSelfSamples = can(current!.appUser.role, 'order.create');
   const selfClient = useMemo(() => sellerSamplesClient(uid, current!.appUser.displayName), [uid, current]);
   const isSelfSamples = draft.clientId === selfClient.id;
   const client = useMemo(
@@ -109,11 +110,12 @@ export default function NuevoPedido() {
     const window = { from: draft.deliveryFrom ?? '', to: draft.deliveryTo ?? '', note: draft.deliveryNote };
     if (!windowFilled(window)) { setError('Indique el horario de entrega: una hora o una nota (por ejemplo «en la mañana»).'); goto(3); return; }
     if (isSelfSamples && (draft.lines.length === 0 || draft.lines.some((l) => !l.sample))) { setError('Las muestras a su nombre solo llevan muestras: agréguelas con «+ Muestra» y quite los productos para vender.'); goto(2); return; }
+    if (draft.deliveryMode === 'despacho' && (!draft.shippingCarrier || draft.shippingAmount == null)) { setError('Indique quién despacha (equipo interno o LOGIFLEX) y el valor del despacho; si no se cobra, ponga 0.'); goto(3); return; }
     if (draft.exceptionOn && !draft.exceptionNote?.trim()) { setError('Describa la condición especial para que Ciro pueda aprobarla.'); return; }
     setSubmitting(true);
     setError(null);
     try {
-      await confirmPin('crear_pedido', `${isTienda ? 'Enviar reposición' : 'Enviar pedido'} · ${client.fantasyName ?? client.name}`);
+      await confirmPin('crear_pedido', `${client.isInternalShop ? 'Enviar reposición' : 'Enviar pedido'} · ${client.fantasyName ?? client.name}`);
       const res = await createOrder(uid, {
         stockSource: draft.stockSource ?? 'fabrica',
         client,
@@ -126,6 +128,8 @@ export default function NuevoPedido() {
         fantasyName: draft.fantasyName?.trim() || undefined,
         ...(draft.exceptionOn && draft.exceptionNote?.trim() ? { exception: { kinds: draft.exceptionKinds ?? [], note: draft.exceptionNote.trim() } } : {}),
         source: 'app',
+        priceList: draft.priceList ?? 'mayorista',
+        ...(draft.deliveryMode === 'despacho' && draft.shippingCarrier && draft.shippingAmount != null ? { shipping: { carrier: draft.shippingCarrier, amountCLP: draft.shippingAmount } } : {}),
         ...(draft.opportunityId && linkedOpp ? { opportunityId: draft.opportunityId } : {}),
       });
       clearDraft(uid);
@@ -141,7 +145,7 @@ export default function NuevoPedido() {
   return (
     <div className="max-w-2xl mx-auto">
       <header className="mb-4 flex items-end justify-between">
-        <h1 className="text-2xl font-semibold text-charcoal-900 tracking-display uppercase">{isTienda ? 'Pedir reposición' : 'Nuevo pedido'}</h1>
+        <h1 className="text-2xl font-semibold text-charcoal-900 tracking-display uppercase">{client?.isInternalShop ? 'Pedir reposición' : 'Nuevo pedido'}</h1>
         <button
           onClick={() => { if (confirm('¿Descartar borrador?')) { clearDraft(uid); setDraft(emptyDraft(settings.cutoffHour)); } }}
           className="text-[11px] uppercase tracking-display text-charcoal-300 hover:text-charcoal-700"
@@ -150,7 +154,7 @@ export default function NuevoPedido() {
         </button>
       </header>
 
-      {!isTienda && <NewOrderTabs active="manual" />}
+      <NewOrderTabs active="manual" />
 
       <Steps current={draft.step} onGo={goto} />
 
@@ -192,6 +196,7 @@ export default function NuevoPedido() {
             goto(2);
           }}
           canRepeat={!!lastOrder}
+          shopClient={shopClient}
           onSelfSamples={canSelfSamples ? () => {
             if (draft.clientId !== selfClient.id) setDraft((d) => ({ ...d, lines: d.lines.filter((l) => l.sample), deliveryFrom: undefined, deliveryTo: undefined, deliveryNote: undefined, fantasyName: undefined, opportunityId: undefined }));
             update('clientId', selfClient.id); update('deliveryMode', 'retiro'); goto(2);
@@ -212,6 +217,13 @@ export default function NuevoPedido() {
           </select>
           <span className="text-xs text-charcoal-500">El pedido reserva en esta sucursal. Facture desde la misma sucursal en Bsale.</span>
         </label>
+      )}
+      {draft.step === 2 && client && !client.isInternalShop && !isSelfSamples && (
+        <PriceListToggle
+          value={draft.priceList ?? 'mayorista'}
+          // Al cambiar de lista, las líneas se vuelven a valorizar.
+          onChange={(v) => setDraft((d) => ({ ...d, priceList: v, lines: d.lines.map(({ format: _f, ...l }) => l) }))}
+        />
       )}
       {draft.step === 2 && client && (
         <StepProductos

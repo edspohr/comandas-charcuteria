@@ -25,7 +25,7 @@ import { ApprovalDialog, AnularDialog, DeliverDialog, DispatchDialog, TrasladoDi
 import { COLUMNS, actionForDrop, cardTone, columnFor, nextAction, type ActionKind, type ColumnId, type Tone } from '@/domain/kanban';
 import { DEFAULT_KANBAN_THRESHOLDS, ORDER_STATUS_LABEL, type Order, type OrderStatus, type Role } from '@/domain/types';
 import { addDaysIso, formatDateShort, todayInSantiago } from '@/lib/format';
-import { formatCLP } from '@/lib/pricing';
+import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 import { describeFirestoreError } from '@/lib/errors';
 import Chip from '@/components/ui/Chip';
 
@@ -501,10 +501,10 @@ function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable
         </span>
       </div>
       <Link to={detailTo} onClick={(e) => { if (onOpen) { e.preventDefault(); onOpen(); } }} className="block font-semibold text-charcoal-900 text-sm leading-tight mt-0.5 truncate">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</Link>
-      <p className="text-[10px] text-charcoal-500 mt-0.5">Origen: {order.stockSource === 'tienda' ? 'Tienda' : 'Fábrica'}</p>
+      <p className="text-[10px] text-charcoal-500 mt-0.5">Origen: {order.stockSource === 'tienda' ? 'Tienda' : 'Fábrica'}{order.priceList === 'detalle' && <span className="ml-1.5 font-semibold uppercase tracking-display text-brass-700">Detalle</span>}</p>
       <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-charcoal-500">
-        <span className={'first-letter:uppercase ' + (late ? 'text-red-700 font-semibold' : '')}>{formatDateShort(order.requestedDate)}{windowTimes(order.deliveryWindow) ? ` ${windowTimes(order.deliveryWindow)}` : ''} · {order.deliveryMode === 'retiro' ? 'retiro' : 'despacho'}</span>
-        <span className="font-semibold text-charcoal-700">{order.totalCLP ? formatCLP(order.totalCLP) : `${order.lines.length} lín.`}</span>
+        <span className={'first-letter:uppercase ' + (late ? 'text-red-700 font-semibold' : '')}>{formatDateShort(order.requestedDate)}{windowTimes(order.deliveryWindow) ? ` ${windowTimes(order.deliveryWindow)}` : ''} · {order.deliveryMode === 'retiro' ? 'retiro' : order.shipping?.carrier === 'logiflex' ? 'LOGIFLEX' : 'despacho'}</span>
+        <span className="font-semibold text-charcoal-700">{orderGrandTotal(order) ? formatCLP(orderGrandTotal(order)) : `${order.lines.length} lín.`}</span>
       </div>
       {order.changeNotice && lastChange(order) && (
         <div className="mt-1.5 rounded border border-orange-300 bg-white/70 px-1.5 py-1">

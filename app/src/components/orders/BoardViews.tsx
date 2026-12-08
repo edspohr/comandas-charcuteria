@@ -8,7 +8,7 @@ import { useUsers } from '@/data/users';
 import { COLUMNS, columnFor, type ActionKind, type ColumnId, type Tone } from '@/domain/kanban';
 import { ORDER_STATUS_LABEL, type Order } from '@/domain/types';
 import { formatDateShort, formatQty } from '@/lib/format';
-import { formatCLP } from '@/lib/pricing';
+import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 
 // Tablero en tres niveles: franja de resumen (visión general), vistas
 // Tarjetas / Compacta / Lista, y panel lateral de detalle (zoom sin salir).
@@ -69,7 +69,7 @@ export function CompactRow({ order, tone, action, onAction, onOpen }: { order: O
       <button onClick={onOpen} className="min-w-0 flex-1 text-left">
         <span className="font-semibold text-charcoal-900 truncate block">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</span>
         <span className="text-[10px] text-charcoal-500">Origen: {order.stockSource === 'tienda' ? 'Tienda' : 'Fábrica'}</span>
-        <span className="text-[10px] text-charcoal-300">{order.id.replace(/^PED-\d{4}-/, '#')} · <span className="first-letter:uppercase">{formatDateShort(order.requestedDate)}{windowTimes(order.deliveryWindow) ? ` ${windowTimes(order.deliveryWindow)}` : ''}</span>{order.totalCLP ? ` · ${formatCLP(order.totalCLP)}` : ''}</span>
+        <span className="text-[10px] text-charcoal-300">{order.id.replace(/^PED-\d{4}-/, '#')} · <span className="first-letter:uppercase">{formatDateShort(order.requestedDate)}{windowTimes(order.deliveryWindow) ? ` ${windowTimes(order.deliveryWindow)}` : ''}</span>{orderGrandTotal(order) ? ` · ${formatCLP(orderGrandTotal(order))}` : ''}</span>
       </button>
       {action.kind !== 'none' && action.kind !== 'anular' && (
         <button onClick={() => onAction(action.kind)} className="shrink-0 rounded bg-charcoal-700 text-cream-50 px-2 py-1 text-[10px] uppercase tracking-display hover:bg-charcoal-900">{action.label}</button>
@@ -123,7 +123,7 @@ export function OrderList({ orders, toneOf, actionOf, onAction, onOpen, showMone
                 <td className="px-2 py-1.5 text-xs text-charcoal-500 hidden md:table-cell">{nameOf(o.createdBy)}</td>
                 <td className="px-2 py-1.5 text-xs whitespace-nowrap first-letter:uppercase">{formatDateShort(o.requestedDate)}</td>
                 <td className="px-2 py-1.5 text-xs text-right tabular-nums">{kg ? formatQty(kg, 'kg') : '—'}</td>
-                {showMoney && <td className="px-2 py-1.5 text-right tabular-nums font-semibold">{o.totalCLP ? formatCLP(o.totalCLP) : '—'}</td>}
+                {showMoney && <td className="px-2 py-1.5 text-right tabular-nums font-semibold">{orderGrandTotal(o) ? formatCLP(orderGrandTotal(o)) : '—'}</td>}
                 <td className="px-2 py-1.5 text-[10px] text-charcoal-500 hidden lg:table-cell">{t.reasons.join(' · ')}{o.lines.some((l) => l.pendingProductionQty > 0) ? `${t.reasons.length ? ' · ' : ''}espera stock` : ''}</td>
                 <td className="px-2 py-1.5 text-right">{a.kind !== 'none' && a.kind !== 'anular' && <button onClick={() => onAction(a.kind, o)} className="rounded bg-charcoal-700 text-cream-50 px-2 py-1 text-[10px] uppercase tracking-display hover:bg-charcoal-900">{a.label}</button>}</td>
               </tr>
@@ -177,7 +177,7 @@ export function OrderDrawer({ order, tone, action, onAction, onClose, detailTo, 
               </li>
             ))}
           </ul>
-          <p className="text-xs text-charcoal-500 mt-1.5 flex justify-between"><span>{kg ? `${formatQty(kg, 'kg')} en total` : ''}</span>{showMoney && order.totalCLP ? <strong className="text-charcoal-900">{formatCLP(order.totalCLP)}</strong> : null}</p>
+          <p className="text-xs text-charcoal-500 mt-1.5 flex justify-between"><span>{kg ? `${formatQty(kg, 'kg')} en total` : ''}</span>{showMoney && orderGrandTotal(order) ? <strong className="text-charcoal-900">{formatCLP(orderGrandTotal(order))}</strong> : null}</p>
         </section>
         {(order.deliveryAddress || order.receivingHours) && (
           <section className="text-xs text-charcoal-700"><p className="eyebrow mb-1">Entrega</p>{order.deliveryAddress}{order.receivingHours ? ` · ${order.receivingHours}` : ''}</section>

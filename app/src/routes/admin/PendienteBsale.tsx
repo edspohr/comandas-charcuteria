@@ -18,7 +18,7 @@ import { can } from '@/domain/permissions';
 import { ORDER_STATUS_LABEL, type Order } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
 import { formatDateShort, formatQty } from '@/lib/format';
-import { formatCLP } from '@/lib/pricing';
+import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 
 // Pendiente en Bsale: la lista de trabajo de la oficina. Reúne lo que
 // todavía no está cerrado en Bsale — pedidos sin documento (con la sugerencia
@@ -82,7 +82,7 @@ export default function PendienteBsale() {
                     <Link to={`/vendedor/mis/${o.id}`} className="font-mono text-charcoal-900 hover:text-brass-700">{o.id}</Link>{' '}
                     <span className="font-semibold text-charcoal-900">{o.clientSnapshot.fantasyName ?? o.clientSnapshot.name}</span>
                   </p>
-                  <p className="text-xs text-charcoal-500">{ORDER_STATUS_LABEL[o.status]} · entrega {formatDateShort(o.requestedDate)}{o.totalCLP ? ` · ${formatCLP(o.totalCLP)}` : ''}</p>
+                  <p className="text-xs text-charcoal-500">{ORDER_STATUS_LABEL[o.status]} · entrega {formatDateShort(o.requestedDate)}{orderGrandTotal(o) ? ` · ${formatCLP(orderGrandTotal(o))}` : ''}</p>
                   {d && <p className="text-xs mt-1"><Pill tone="warn">Sugerido</Pill> <span className="font-mono">{d.number}</span> · {formatCLP(d.totalCLP)} · {new Date(d.emittedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</p>}
                 </div>
                 {canAct && (

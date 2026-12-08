@@ -24,6 +24,8 @@ const GUIDES: Record<Role, Guide> = {
       'Toque el botón «＋» (abajo al centro). Elija «Paso a paso» o «Pegar mensaje (IA)» si el cliente le escribió por WhatsApp.',
       'Cliente → productos → entrega → confirmar. El stock que ve es el real de Bsale; si falta, el pedido igual se envía y despacho decide.',
       'Horario de entrega obligatorio, pero flexible: basta con una hora, un rango o una nota («en la mañana»). Un rango completo queda como habitual en su ficha. El nombre de fantasía es opcional.',
+      'Precio: en Productos elija «Mayorista» o «Detalle» (lista tienda de Bsale). Todo el pedido queda con esa lista.',
+      'Despacho: en Entrega elija quién despacha (Equipo interno o LOGIFLEX) y escriba el valor del despacho (0 si no se cobra). Se suma al total; no use el producto «Delivery».',
       'Al enviar el pedido se pide su PIN: el pedido queda a su nombre.',
       'Muestras: en Productos toque «+ Muestra» (80 g por defecto, sin cargo).',
       'Muestras para prospectar, sin cliente: en el paso Cliente toque «Muestras a mi nombre». Salen del stock y quedan a su cargo; después las cruza con sus clientes.',
@@ -48,11 +50,12 @@ const GUIDES: Record<Role, Guide> = {
   ] },
   tienda: { title: 'Tienda', sections: [
     ACCESS,
+    ['Pedidos de clientes', ['Toque «＋» y busque al cliente por nombre, fantasía o RUT: ve todos los clientes, igual que un vendedor. Para pedidos a precio detalle, en Productos elija «Detalle».']],
     ['Pedir reposición', [
-      'Toque «＋»: la tienda ya viene elegida. Agregue productos y cantidades, indique el día y confirme con su PIN.',
+      'Toque «＋» y elija «Pedir reposición para la tienda». Agregue productos y cantidades, indique el día y confirme con su PIN.',
       'Despacho lo arma y registra el traslado. Cuando llegue, en «Pedidos» toque «Recibir en tienda» y revise lo recibido.',
     ]],
-    ['Seguir sus pedidos', ['«Pedidos» muestra los pedidos de la tienda por etapa. Rojo = atrasado o con problema.']],
+    ['Seguir sus pedidos', ['«Pedidos» muestra sus pedidos y los de la tienda por etapa. Rojo = atrasado o con problema.']],
     ['Oportunidades', ['Igual que un vendedor: «Oportunidades» → «Agenda», registre visitas y llamadas, y cree muestras o pedidos desde la oportunidad.']],
   ] },
   despacho: { title: 'Despacho y armado', sections: [

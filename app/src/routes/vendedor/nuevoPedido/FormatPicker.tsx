@@ -8,7 +8,8 @@ import { availableFor, semaphore } from '@/data/stock';
 import { type DraftLine } from '@/data/orders';
 import { formatQty } from '@/lib/format';
 import { computeLineSubtotal, formatCLP, unitPriceLabel } from '@/lib/pricing';
-import { type Product, type ProductFormat, type StockDoc } from '@/domain/types';
+import { type Product, type StockDoc } from '@/domain/types';
+import { type FormatPick } from '@/domain/orderDraft';
 
 // Hoja para elegir formato y cantidad de un producto (incluye el granel por kg).
 
@@ -19,7 +20,8 @@ export function FormatPicker({
   stock: Map<string, StockDoc>;
   existing: DraftLine[];
   preferred?: { formatId: string; date: number };
-  onCommit: (format: ProductFormat, qty: number, notes?: string) => void;
+  // Todos los formatos tocados, de una vez (no uno por uno).
+  onCommit: (picks: FormatPick[]) => void;
   onClose: () => void;
 }) {
   const [pending, setPending] = useState<Record<string, { qty: number; notes: string }>>(() => {
@@ -29,10 +31,12 @@ export function FormatPicker({
   });
 
   function commit() {
+    const picks: FormatPick[] = [];
     for (const fmt of product.formats) {
       const p = pending[fmt.formatId];
-      if (p) onCommit(fmt, p.qty, p.notes || undefined);
+      if (p) picks.push({ format: fmt, qty: p.qty, notes: p.notes || undefined });
     }
+    onCommit(picks);
     onClose();
   }
 

@@ -7,9 +7,10 @@ import { formatDateShort, formatQty } from '@/lib/format';
 import { commercialCategory, categoryLabel, categoryOrder } from '@/domain/categories';
 import { computeLineSubtotal, formatCLP } from '@/lib/pricing';
 import { SAMPLE_DEFAULT_GRAMS, lineKey, sampleLabel } from '@/domain/samples';
-import { isSellable, type Product, type ProductFormat, type StockDoc } from '@/domain/types';
+import { isSellable, type Product, type StockDoc } from '@/domain/types';
 import Chip from '@/components/ui/Chip';
 import { FormatPicker } from './FormatPicker';
+import { applyFormatPicks } from '@/domain/orderDraft';
 import { SamplePicker } from './SamplePicker';
 import { normText } from './draft';
 
@@ -48,25 +49,6 @@ export function StepProductos({
     return habitual.map((id) => byId.get(id)).filter((p): p is Product => !!p).slice(0, 12);
   }, [habitual, active]);
   const showRepeat = !!(lastOrder && onRepeat && lines.length === 0);
-
-  function addOrUpdate(product: Product, format: ProductFormat, qty: number, notes?: string) {
-    const idx = lines.findIndex((l) => !l.sample && l.productId === product.id && l.formatId === format.formatId);
-    if (qty <= 0) {
-      if (idx >= 0) onLines(lines.filter((_, i) => i !== idx));
-      return;
-    }
-    const next: DraftLine = {
-      productId: product.id, productName: product.name,
-      formatId: format.formatId, formatLabel: format.label,
-      unit: format.unit, qty, notes,
-      format,
-    };
-    if (idx >= 0) {
-      const copy = [...lines]; copy[idx] = next; onLines(copy);
-    } else {
-      onLines([...lines, next]);
-    }
-  }
 
   return (
     <section className="space-y-5">
@@ -145,9 +127,9 @@ export function StepProductos({
           stock={stock}
           preferred={preferred.get(openProductId)}
           existing={lines.filter((l) => !l.sample && l.productId === openProductId)}
-          onCommit={(fmt, qty, notes) => {
+          onCommit={(picks) => {
             const prod = active.find((p) => p.id === openProductId)!;
-            addOrUpdate(prod, fmt, qty, notes);
+            onLines(applyFormatPicks(lines, prod, picks));
           }}
           onClose={() => setOpenProductId(null)}
         />

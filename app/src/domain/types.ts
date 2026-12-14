@@ -98,6 +98,9 @@ export interface Client {
   canonicalClientId?: string;
   name: string;
   fantasyName?: string;
+  // Corregido en Comandas con las escrituras a Bsale apagadas (14-12, Nova
+  // SPA tenía un precio como nombre de fantasía): la sincronización no lo pisa.
+  fantasyNameLocal?: boolean;
   contactName?: string;
   rut?: string;
   giro?: string;
@@ -189,7 +192,8 @@ export const PRICE_LIST_TEXT: Record<PriceList, string> = { mayorista: 'Mayorist
 // ni pasa por armado, pero se suma al total a facturar.
 export type ShippingCarrier = 'interno' | 'logiflex';
 export const SHIPPING_CARRIER_TEXT: Record<ShippingCarrier, string> = { interno: 'Equipo interno', logiflex: 'LOGIFLEX' };
-export interface Shipping { carrier: ShippingCarrier; amountCLP: number }
+// comuna (14-12): de dónde salió el valor sugerido de la tabla de comunas.
+export interface Shipping { carrier: ShippingCarrier; amountCLP: number; comuna?: string }
 
 export interface Order {
   id: string;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { itemLines, noteLines, wrap, type TicketRow } from '@/domain/ticket';
+import { bigItemLines, bigNoteLines, wrap, type TicketRow } from '@/domain/ticket';
 import { ticketsToEscPos, toBase64 } from './escpos';
 
 // Impresora de comandas (Fase 3, visita del 05-11). La configuración es por
@@ -49,7 +49,7 @@ export function printTickets(tickets: TicketRow[][], s: PrinterSettings = loadPr
   printInBrowser(tickets, s.width);
 }
 
-// Comanda para el diálogo del navegador: número y cliente al doble de tamaño
+// Comanda para el diálogo del navegador: número, cliente, entrega, productos y notas al doble de tamaño
 // (envueltos a la mitad de caracteres), el resto en ancho fijo.
 function ticketElement(rows: TicketRow[], width: number): HTMLElement {
   const box = document.createElement('div');
@@ -60,7 +60,8 @@ function ticketElement(rows: TicketRow[], width: number): HTMLElement {
     else if (r.kind === 'title') wrap(r.text, Math.floor(width / 2)).forEach((t) => add(t, 'title'));
     else if (r.kind === 'big') wrap(r.text.toUpperCase(), Math.floor(width / 2)).forEach((t) => add(t, 'big'));
     else if (r.kind === 'text') wrap(r.text, width).forEach((t) => add(t, [r.bold ? 'b' : '', r.center ? 'c' : ''].join(' ').trim()));
-    else { itemLines(r.qty, r.text, width).forEach((t, i) => add(t, i === 0 ? 'b' : '')); if (r.note) noteLines(r.note, width).forEach((t) => add(t)); }
+    else if (r.kind === 'note') bigNoteLines(r.text, Math.floor(width / 2)).forEach((t) => add(t, 'big'));
+    else { bigItemLines(r.qty, r.text, Math.floor(width / 2)).forEach((t) => add(t, 'big')); if (r.note) bigNoteLines(r.note, Math.floor(width / 2), 2).forEach((t) => add(t, 'bign')); }
   }
   return box;
 }
@@ -82,6 +83,7 @@ function printInBrowser(tickets: TicketRow[][], width: number) {
       #ticket-print .t div { white-space: pre; }
       #ticket-print .t .title { font-size: 2em; font-weight: 700; text-align: center; line-height: 1.15; }
       #ticket-print .t .big { font-size: 2em; font-weight: 700; line-height: 1.15; margin: 0.15em 0; }
+      #ticket-print .t .bign { font-size: 2em; line-height: 1.15; }
       #ticket-print .t .b { font-weight: 700; }
       #ticket-print .t .c { text-align: center; }
     }`;

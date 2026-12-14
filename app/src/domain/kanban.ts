@@ -57,7 +57,8 @@ export function cardTone(
     if (t === 'red' || (t === 'amber' && tone !== 'red')) tone = t;
   };
 
-  if (awaitingApproval(order)) bump('amber', 'Por aprobar');
+  // Armado no puede tomarlo hasta que Ciro apruebe (Eduannis, 11-12).
+  if (awaitingApproval(order)) bump('amber', 'Espera aprobación de Ciro');
   const open = order.status !== 'despachado';
   if (open && order.requestedDate < today) bump('red', 'Atrasado');
   if (orderHasCompromisedStock(order, stock)) bump('red', 'Stock comprometido');

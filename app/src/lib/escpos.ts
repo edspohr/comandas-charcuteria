@@ -1,4 +1,4 @@
-import { itemLines, noteLines, wrap, type TicketRow } from '@/domain/ticket';
+import { bigItemLines, bigNoteLines, wrap, type TicketRow } from '@/domain/ticket';
 
 // ESC/POS mínimo para térmicas genéricas de 58/80 mm, enviado a la app RawBT
 // del tablet Android (rawbt:base64,…). Tildes y ñ en la página de códigos
@@ -40,10 +40,14 @@ export function ticketsToEscPos(tickets: TicketRow[][], opts: EscPosOptions): Ui
       // Cliente en doble ancho y alto, como el número: se lee desde lejos.
       if (r.kind === 'big') { cmd(ESC, 0x61, 0, GS, 0x21, 0x11, ESC, 0x45, 1); wrap(r.text, Math.floor(opts.width / 2)).forEach(line); cmd(GS, 0x21, 0, ESC, 0x45, 0); continue; }
       if (r.kind === 'text') { cmd(ESC, 0x61, r.center ? 1 : 0, ESC, 0x45, r.bold ? 1 : 0); wrap(r.text, opts.width).forEach(line); cmd(ESC, 0x45, 0); continue; }
-      cmd(ESC, 0x61, 0, ESC, 0x45, 1);
-      itemLines(r.qty, r.text, opts.width).forEach((t, i) => { if (i === 1) cmd(ESC, 0x45, 0); line(t); });
+      // Productos y notas a doble tamaño, como el cliente (Eduannis, 14-12).
+      const half = Math.floor(opts.width / 2);
+      if (r.kind === 'note') { cmd(ESC, 0x61, 0, GS, 0x21, 0x11, ESC, 0x45, 1); bigNoteLines(r.text, half).forEach(line); cmd(GS, 0x21, 0, ESC, 0x45, 0); continue; }
+      cmd(ESC, 0x61, 0, GS, 0x21, 0x11, ESC, 0x45, 1);
+      bigItemLines(r.qty, r.text, half).forEach(line);
       cmd(ESC, 0x45, 0);
-      if (r.note) noteLines(r.note, opts.width).forEach(line);
+      if (r.note) bigNoteLines(r.note, half, 2).forEach(line);
+      cmd(GS, 0x21, 0);
     }
     cmd(ESC, 0x61, 0);
     b.push(0x0a, 0x0a, 0x0a, 0x0a);

@@ -103,7 +103,8 @@ service cloud.firestore {
     match /settings/{doc} {
       allow read:  if canRead();
       // bsaleSync es el resumen de la última sincronización.
-      allow write: if isSuperAdmin() || (doc == 'bsaleSync' && canSync());
+      // shippingRates: valores de despacho por comuna (admin y superadmin, 14-12).
+      allow write: if isSuperAdmin() || (doc == 'bsaleSync' && canSync()) || (doc == 'shippingRates' && isSupervisor());
     }
 
     // -------- Bsale simulado (solo modo mock / desarrollo)

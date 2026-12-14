@@ -1,3 +1,4 @@
+import { DeliveryBlock } from './BoardViews';
 import { ORDER_STATUS_LABEL } from '@/domain/types';
 import { ModalShell } from '@/components/ui/Sheet';
 import { useEffect, useMemo, useState } from 'react';
@@ -326,6 +327,7 @@ export function VincularDocumentoDialog({ order, uid, onClose, onLinked, onDefer
   return (
     <ModalShell title={canEmit ? 'Facturar en Bsale' : 'Vincular documento Bsale'} eyebrow={order.id} onClose={onClose} wide>
       <div className="space-y-4">
+        <DeliveryBlock order={order} />
         {canEmit && <EmitirEnBsale order={order} onDone={(d) => { onLinked?.(d as BsaleDocument); }} onClose={onClose} />}
         {canEmit && <p className="eyebrow pt-2 border-t border-charcoal-100">¿Ya se emitió en el POS? Vincúlelo</p>}
         {onDeferDispatch && order.status === 'armado' && (

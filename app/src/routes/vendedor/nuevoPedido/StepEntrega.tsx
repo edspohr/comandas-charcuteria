@@ -5,6 +5,9 @@ import { formatDateLong } from '@/lib/format';
 import { parseWindow, windowFilled } from '@/domain/delivery';
 import { SHIPPING_CARRIER_TEXT, type Client } from '@/domain/types';
 import { Draft } from './draft';
+import { useShippingRates } from '@/data/shippingRates';
+import { allComunas, comunaFromAddress, rateFor } from '@/domain/comunas';
+import { formatCLP } from '@/lib/pricing';
 
 // Paso 3 del pedido nuevo: fecha, horario y modo de entrega.
 
@@ -25,6 +28,27 @@ export function StepEntrega({
   const windowOk = windowFilled({ from: draft.deliveryFrom, to: draft.deliveryTo, note: draft.deliveryNote });
   const shippingOk = draft.deliveryMode !== 'despacho' || (!!draft.shippingCarrier && draft.shippingAmount != null);
   const valid = windowOk && shippingOk;
+  // Valor sugerido por comuna (14-12): la comuna sale de la dirección y el
+  // valor de /admin/comunas. Si el vendedor escribió otro valor, se respeta.
+  const { rates } = useShippingRates();
+  const comunas = allComunas(rates);
+  const address = draft.deliveryAddress || client.address || '';
+  const comuna = draft.shippingComuna ?? comunaFromAddress(address, comunas);
+  const suggested = rateFor(rates, comuna, draft.shippingCarrier);
+  useEffect(() => {
+    if (draft.deliveryMode !== 'despacho') return;
+    if (suggested == null) {
+      // Otra comuna o despachador sin valor: no dejar el sugerido anterior.
+      if (draft.shippingSuggested != null && draft.shippingAmount === draft.shippingSuggested) onUpdate('shippingAmount', undefined);
+      if (draft.shippingSuggested != null) onUpdate('shippingSuggested', undefined);
+      return;
+    }
+    if (draft.shippingAmount == null || draft.shippingAmount === draft.shippingSuggested) {
+      if (draft.shippingAmount !== suggested) onUpdate('shippingAmount', suggested);
+      if (draft.shippingSuggested !== suggested) onUpdate('shippingSuggested', suggested);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggested, draft.deliveryMode]);
   // Prefill: the client's usual window (or what the message/ficha says) and
   // its fantasy name. Only once, when the draft has nothing yet.
   useEffect(() => {
@@ -78,6 +102,9 @@ export function StepEntrega({
             placeholder="Dirección (prefijada del cliente)"
             className="field"
           />
+          <label className="eyebrow block mt-3 mb-1.5">Comuna</label>
+          <input list="comunas-list" value={comuna ?? ''} onChange={(e) => onUpdate('shippingComuna', e.target.value)} placeholder="Comuna del despacho" className="field" />
+          <datalist id="comunas-list">{comunas.map((c) => <option key={c} value={c} />)}</datalist>
           <label className="eyebrow block mt-4 mb-1.5">Despacha *</label>
           <div className="grid grid-cols-2 gap-2">
             {(['interno', 'logiflex'] as const).map((c) => (
@@ -102,6 +129,11 @@ export function StepEntrega({
             />
           </div>
           {touched && !shippingOk && <p className="text-xs text-red-700 mt-1">Elija quién despacha y escriba el valor (0 si no se cobra).</p>}
+          {draft.shippingCarrier && comuna && (
+            <p className={'text-xs mt-1 ' + (suggested != null ? 'text-emerald-800' : 'text-charcoal-500')}>
+              {suggested != null ? `Valor de la tabla para ${comuna} (${SHIPPING_CARRIER_TEXT[draft.shippingCarrier]}): ${formatCLP(suggested)}. Puede cambiarlo.` : `${comuna} no tiene valor en la tabla para ${SHIPPING_CARRIER_TEXT[draft.shippingCarrier]}: escríbalo.`}
+            </p>
+          )}
           <p className="text-[11px] text-charcoal-300 mt-1">Se suma al total del pedido. Con IVA.</p>
         </div>
       )}

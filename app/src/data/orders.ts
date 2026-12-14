@@ -199,7 +199,7 @@ export async function createOrder(
       kind: input.client.isInternalShop ? 'reposicion' : enriched.every((l) => l.sample) ? 'muestras' : 'venta',
       createdBy: createdByUid,
       ...(input.priceList === 'detalle' ? { priceList: 'detalle' as const } : {}),
-      ...(input.shipping && input.deliveryMode === 'despacho' ? { shipping: { carrier: input.shipping.carrier, amountCLP: Math.max(0, Math.round(input.shipping.amountCLP)) } } : {}),
+      ...(input.shipping && input.deliveryMode === 'despacho' ? { shipping: { carrier: input.shipping.carrier, amountCLP: Math.max(0, Math.round(input.shipping.amountCLP)), ...(input.shipping.comuna ? { comuna: input.shipping.comuna } : {}) } } : {}),
       ...(sellerSamples ? { samplesHolderUid: createdByUid } : {}),
       clientId: input.client.id,
       clientSnapshot: {

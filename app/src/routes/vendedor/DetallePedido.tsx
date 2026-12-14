@@ -1,3 +1,4 @@
+import { DeliveryBlock } from '@/components/orders/BoardViews';
 import { useState } from 'react';
 import OrderTotal from '@/components/orders/OrderTotal';
 import SampleTag from '@/components/orders/SampleTag';
@@ -13,7 +14,7 @@ import { ChangeNoticeBox, ChangesHistory } from '@/components/orders/OrderChange
 import { isEditable } from '@/domain/orderEdit';
 import { can, canAny } from '@/domain/permissions';
 import { useUsers } from '@/data/users';
-import { formatDateLong, formatQty } from '@/lib/format';
+import { formatQty } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
 import ErrorBannerLazy from '@/components/ui/ErrorBanner';
 import { ORDER_STATUS_LABEL, type OrderStatus } from '@/domain/types';
@@ -65,12 +66,7 @@ export default function DetallePedido() {
         <h1 className="text-xl font-semibold text-charcoal-900 tracking-display uppercase mt-1">
           <Link to={`/clientes/${order.clientId}`} className="hover:text-brass-700">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</Link>
         </h1>
-        <p className="text-xs text-charcoal-300 mt-1 first-letter:uppercase">
-          Solicitado para {formatDateLong(order.requestedDate)} · {order.deliveryMode === 'retiro' ? 'Retiro en tienda' : (order.deliveryAddress ?? 'Despacho')}
-        </p>
-        {order.receivingHours && (
-          <p className="text-xs text-charcoal-300">Horario · {order.receivingHours}</p>
-        )}
+        <DeliveryBlock order={order} className="mt-2" />
       </header>
 
       {order.deleted && (

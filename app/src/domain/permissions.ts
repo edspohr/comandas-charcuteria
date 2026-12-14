@@ -40,7 +40,8 @@ export type Capability =
   // Gestión
   | 'panel.view'
   | 'users.manage'
-  | 'settings.edit';
+  | 'settings.edit'
+  | 'shipping.rates';       // valores de despacho por comuna (14-12)
 
 export const ROLES: Role[] = [
   'vendedor', 'tienda', 'despacho', 'reparto', 'produccion', 'admin', 'superAdmin', 'consultor',
@@ -59,14 +60,14 @@ const ROLE_CAPS: Record<Role, Capability[]> = {
     'order.create', 'order.createTransfer', 'order.cancelOwn', 'order.cancelAny', 'order.pack', 'order.link',
     'order.dispatch', 'order.deliver', 'transfer.receive', 'client.quickCreate', 'client.edit', 'stock.sync',
     'production.receive', 'catalog.map', 'bsale.explore', 'panel.view', 'opportunity.viewAll', 'purchase.order',
-    'process.manage',
+    'process.manage', 'shipping.rates',
   ],
   superAdmin: [
     'order.create', 'order.createTransfer', 'order.cancelOwn', 'order.cancelAny', 'order.pack', 'order.link',
     'order.dispatch', 'order.deliver', 'transfer.receive', 'client.quickCreate', 'client.edit', 'stock.sync',
     'production.receive', 'catalog.map', 'bsale.explore', 'bsale.configure', 'panel.view', 'users.manage',
     'settings.edit', 'order.invoiceLate', 'order.approve', 'opportunity.manageOwn', 'opportunity.manageAll', 'opportunity.viewAll',
-    'purchase.receive', 'purchase.order', 'order.editAny', 'order.delete', 'process.manage',
+    'purchase.receive', 'purchase.order', 'order.editAny', 'order.delete', 'process.manage', 'shipping.rates',
   ],
   // Auditor: ve todo, no escribe nada.
   consultor: ['bsale.explore', 'panel.view', 'opportunity.viewAll'],
@@ -118,7 +119,7 @@ export const ROLE_DESCRIPTION: Record<Role, string> = {
 // lectura; las pantallas esconden sus acciones con `can()`.
 export type RouteKey =
   | 'tablero' | 'nuevoPedido' | 'pedidoIA' | 'detallePedido' | 'armado' | 'clientes' | 'fichaCliente' | 'produccion'
-  | 'panel' | 'catalogo' | 'usuarios' | 'bsaleConsola' | 'bsaleExplorer' | 'pendienteBsale' | 'oportunidades' | 'compras' | 'ayuda' | 'cuentasPorCobrar';
+  | 'panel' | 'catalogo' | 'usuarios' | 'bsaleConsola' | 'bsaleExplorer' | 'pendienteBsale' | 'oportunidades' | 'compras' | 'ayuda' | 'cuentasPorCobrar' | 'comunas';
 
 const everyone = () => true;
 export const ROUTE_ACCESS: Record<RouteKey, (role: Role) => boolean> = {
@@ -140,6 +141,7 @@ export const ROUTE_ACCESS: Record<RouteKey, (role: Role) => boolean> = {
   pendienteBsale: (r) => can(r, 'order.link') || isReadOnly(r),
   oportunidades: (r) => canAny(r, ['opportunity.manageOwn', 'opportunity.viewAll']),
   compras: (r) => canAny(r, ['purchase.receive', 'purchase.order']) || isReadOnly(r),
+  comunas: (r) => can(r, 'shipping.rates'),
 };
 
 export const ROLE_HOME: Record<Role, string> = {

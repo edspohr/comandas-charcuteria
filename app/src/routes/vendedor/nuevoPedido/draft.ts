@@ -34,6 +34,10 @@ export interface Draft {
   // Despacho cobrado: quién despacha y cuánto (CLP con IVA; 0 = sin cobro).
   shippingCarrier?: ShippingCarrier;
   shippingAmount?: number;
+  // Comuna del despacho (14-12): sugiere el valor desde /admin/comunas.
+  shippingComuna?: string;
+  // Último valor sugerido: si el vendedor no lo cambió, se actualiza solo.
+  shippingSuggested?: number;
   step: number;
 }
 

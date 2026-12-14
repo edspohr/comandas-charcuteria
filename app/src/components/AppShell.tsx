@@ -36,6 +36,7 @@ const NAV: NavItem[] = [
   { to: '/admin/panel', label: 'Panel de gestión', short: 'Panel', route: 'panel', group: 'gestion', icon: 'chart' },
   { to: '/bsale', label: 'Ventana a Bsale', short: 'Bsale', route: 'bsaleExplorer', group: 'gestion', icon: 'window' },
   { to: '/admin/catalogo', label: 'Catálogo y stock', short: 'Catálogo', route: 'catalogo', group: 'gestion', icon: 'box' },
+  { to: '/admin/comunas', label: 'Despacho por comuna', short: 'Comunas', route: 'comunas', group: 'admin', icon: 'truck' },
   { to: '/admin/usuarios', label: 'Usuarios', route: 'usuarios', group: 'admin', icon: 'key' },
   { to: '/admin/bsale', label: 'Conexión Bsale', route: 'bsaleConsola', group: 'admin', icon: 'plug' },
 ];

@@ -300,7 +300,8 @@ export async function syncClients(api: BsaleApi): Promise<{ updated: number; tot
       ...(local ?? {}),
       id: local?.id ?? `${slug(r.fantasyName ?? r.name) || 'cliente'}-${r.id}`,
       name: r.name,
-      fantasyName: r.fantasyName ?? (local?.fantasyName && slug(local.fantasyName) !== slug(r.contactName ?? '') ? local.fantasyName : null),
+      // Corregido en Comandas (fantasyNameLocal): gana sobre Bsale.
+      fantasyName: local?.fantasyNameLocal ? (local.fantasyName ?? null) : r.fantasyName ?? (local?.fantasyName && slug(local.fantasyName) !== slug(r.contactName ?? '') ? local.fantasyName : null),
       contactName: r.contactName ?? null,
       rut: r.rut ?? local?.rut,
       giro: r.giro ?? local?.giro,

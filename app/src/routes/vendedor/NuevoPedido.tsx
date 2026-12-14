@@ -1,4 +1,7 @@
-import { usualFormats } from '@/domain/usualFormats';
+import { comunaFromAddress } from '@/domain/comunas';
+import { useClientBsaleLines } from '@/data/facts';
+import { useCatalogMap } from '@/data/catalogMap';
+import { usualFormats, usualFromBsale } from '@/domain/usualFormats';
 import { withDraftFormats } from '@/domain/orderDraft';
 import { stockForSource, type StockSource } from '@/domain/stockSource';
 import { confirmPin } from '@/data/pin';
@@ -73,7 +76,16 @@ export default function NuevoPedido() {
   );
   const lastOrder = useLastOrderForClient(uid, draft.clientId);
   const clientHistory = useClientOrders(draft.clientId);
-  const preferred = useMemo(() => usualFormats(clientHistory.orders, products), [clientHistory.orders, products]);
+  // Formato habitual: pedidos de Comandas primero; lo que falte, desde las
+  // compras del cliente en Bsale (14-12).
+  const bsaleBuys = useClientBsaleLines(client?.bsaleClientId);
+  const catalogMap = useCatalogMap();
+  const fromBsale = useMemo(() => usualFromBsale(bsaleBuys.lines, client?.bsaleClientId, catalogMap, products), [bsaleBuys.lines, client?.bsaleClientId, catalogMap, products]);
+  const preferred = useMemo(() => {
+    const m = usualFormats(clientHistory.orders, products);
+    for (const [pid, v] of fromBsale.formats) if (!m.has(pid)) m.set(pid, v);
+    return m;
+  }, [clientHistory.orders, products, fromBsale]);
   // Habituales del cliente: lo que más pide, primero (acceso de un toque).
   const habitual = useMemo(() => {
     const times = new Map<string, number>();
@@ -81,8 +93,9 @@ export default function NuevoPedido() {
       if (o.deleted || o.status === 'anulado') continue;
       for (const id of new Set(o.lines.filter((l) => !l.sample).map((l) => l.productId))) times.set(id, (times.get(id) ?? 0) + 1);
     }
+    for (const [id, n] of fromBsale.times) times.set(id, (times.get(id) ?? 0) + n);
     return [...times.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-  }, [clientHistory.orders]);
+  }, [clientHistory.orders, fromBsale]);
 
   // «Muestras o pedido» desde una oportunidad: trae el cliente y la liga.
   const [params, setParams] = useSearchParams();
@@ -129,7 +142,7 @@ export default function NuevoPedido() {
         ...(draft.exceptionOn && draft.exceptionNote?.trim() ? { exception: { kinds: draft.exceptionKinds ?? [], note: draft.exceptionNote.trim() } } : {}),
         source: 'app',
         priceList: draft.priceList ?? 'mayorista',
-        ...(draft.deliveryMode === 'despacho' && draft.shippingCarrier && draft.shippingAmount != null ? { shipping: { carrier: draft.shippingCarrier, amountCLP: draft.shippingAmount } } : {}),
+        ...(draft.deliveryMode === 'despacho' && draft.shippingCarrier && draft.shippingAmount != null ? { shipping: { carrier: draft.shippingCarrier, amountCLP: draft.shippingAmount, ...((draft.shippingComuna ?? comunaFromAddress(draft.deliveryAddress || client.address)) ? { comuna: draft.shippingComuna ?? comunaFromAddress(draft.deliveryAddress || client.address) } : {}) } } : {}),
         ...(draft.opportunityId && linkedOpp ? { opportunityId: draft.opportunityId } : {}),
       });
       clearDraft(uid);

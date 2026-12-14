@@ -142,3 +142,14 @@ export function useVariantSales(days = 90): { sold: Map<string, number>; ready: 
   }, [facts, since]);
   return { sold, ready: !idx && !loading && Object.keys(index).length > 0 };
 }
+
+// Compras recientes de un cliente en Bsale (formato habitual al tomar pedidos).
+// Lee los últimos `months` meses de hechos (los mismos que usa el Panel, en
+// caché) y devuelve solo sus líneas.
+export function useClientBsaleLines(bsaleClientId: string | undefined, months = 4): { lines: FactLine[]; ready: boolean } {
+  const { months: index, loading: idx } = useFactsIndex();
+  const wanted = useMemo(() => (bsaleClientId ? monthsBack(months) : []), [bsaleClientId, months]);
+  const { facts, loading } = useSalesFacts(wanted, index);
+  const lines = useMemo(() => (bsaleClientId ? facts.lines.filter((l) => String(l.clientId) === String(bsaleClientId)) : []), [facts, bsaleClientId]);
+  return { lines, ready: !idx && !loading };
+}

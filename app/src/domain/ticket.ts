@@ -13,7 +13,10 @@ export type TicketRow =
   | { kind: 'big'; text: string }            // doble alto, negrita
   | { kind: 'text'; text: string; bold?: boolean; center?: boolean }
   | { kind: 'rule' }
-  | { kind: 'item'; qty: string; text: string; note?: string };
+  // Productos y notas al mismo tamaño que el cliente (Eduannis, 09-12 y
+  // 14-12): doble ancho y alto, envueltos a la mitad de caracteres.
+  | { kind: 'item'; qty: string; text: string; note?: string }
+  | { kind: 'note'; text: string };
 
 const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function dayLabel(iso: string): string {
@@ -24,7 +27,8 @@ function dayLabel(iso: string): string {
 
 export function ticketFor(o: Order, names: { seller: string; packer?: string }, now = new Date()): TicketRow[] {
   const client = o.clientSnapshot.fantasyName ?? o.clientSnapshot.name;
-  const when = [dayLabel(o.requestedDate), windowTimes(o.deliveryWindow) || o.deliveryWindow?.note || o.receivingHours || '', o.deliveryMode === 'retiro' ? 'RETIRO' : o.shipping ? `DESPACHO ${o.shipping.carrier === 'logiflex' ? 'LOGIFLEX' : 'INTERNO'}` : 'DESPACHO'].filter(Boolean).join(' · ');
+  const hours = windowTimes(o.deliveryWindow);
+  const mode = o.deliveryMode === 'retiro' ? 'RETIRO EN TIENDA' : o.shipping ? `DESPACHO ${o.shipping.carrier === 'logiflex' ? 'LOGIFLEX' : 'INTERNO'}` : 'DESPACHO';
   const rows: TicketRow[] = [
     { kind: 'text', text: 'LA CHARCUTERIA ARTESANAL', center: true },
     // Lo primero que busca armado (Eduannis, 07-12): número y cliente, grandes.
@@ -32,10 +36,13 @@ export function ticketFor(o: Order, names: { seller: string; packer?: string }, 
     { kind: 'big', text: client },
   ];
   if (o.clientSnapshot.fantasyName && o.clientSnapshot.fantasyName !== o.clientSnapshot.name) rows.push({ kind: 'text', text: o.clientSnapshot.name });
-  rows.push({ kind: 'text', text: `Origen: ${o.stockSource === 'tienda' ? 'TIENDA' : 'FABRICA'}`, bold: true });
-  rows.push({ kind: 'text', text: when, bold: true });
-  if (o.deliveryWindow?.note && windowTimes(o.deliveryWindow)) rows.push({ kind: 'text', text: o.deliveryWindow.note });
-  if (o.deliveryMode !== 'retiro' && o.deliveryAddress) rows.push({ kind: 'text', text: o.deliveryAddress });
+  rows.push({ kind: 'rule' });
+  // Entrega destacada (Eduannis, 11-12): día y horario al tamaño del cliente.
+  rows.push({ kind: 'big', text: [dayLabel(o.requestedDate), hours].filter(Boolean).join(' ') });
+  rows.push({ kind: 'text', text: `${mode} · Origen: ${o.stockSource === 'tienda' ? 'TIENDA' : 'FABRICA'}`, bold: true });
+  if (o.deliveryMode !== 'retiro' && o.deliveryAddress) rows.push({ kind: 'text', text: o.deliveryAddress, bold: true });
+  const deliveryNote = o.deliveryWindow?.note || (!hours ? o.receivingHours : '') || '';
+  if (deliveryNote) rows.push({ kind: 'note', text: deliveryNote });
   rows.push({ kind: 'text', text: `Vendedor: ${names.seller}${names.packer ? ` · Arma: ${names.packer}` : ''}` });
   if (o.changeNotice) rows.push({ kind: 'text', text: '*** PEDIDO MODIFICADO ***', bold: true, center: true });
   rows.push({ kind: 'rule' });
@@ -65,17 +72,14 @@ export function wrap(text: string, width: number): string[] {
   return out;
 }
 
-// "[ ] 2 u    Coppa · 500 g" con sangría para las líneas que siguen.
-const HEAD = 13; // "[ ] " + 8 de cantidad + espacio
-export function itemLines(qty: string, text: string, width: number): string[] {
-  const head = `[ ] ${qty.padEnd(8)} `;
-  const body = wrap(text, Math.max(8, width - head.length));
-  return body.map((b, i) => (i === 0 ? head : ' '.repeat(head.length)) + b);
+// Versión a doble tamaño (la mitad de caracteres por línea): "[ ] 2 u" y el
+// producto debajo con sangría corta, para que el nombre no quede en una
+// columna angosta.
+export function bigItemLines(qty: string, text: string, width: number): string[] {
+  return [`[ ] ${qty}`, ...wrap(text, Math.max(8, width - 2)).map((l) => `  ${l}`)];
 }
-
-// Nota de la línea, alineada bajo el nombre del producto.
-export function noteLines(note: string, width: number): string[] {
-  return wrap(`> ${note}`, Math.max(8, width - HEAD)).map((l) => ' '.repeat(HEAD) + l);
+export function bigNoteLines(note: string, width: number, indent = 0): string[] {
+  return wrap(`> ${note}`, Math.max(8, width - indent)).map((l) => ' '.repeat(indent) + l);
 }
 
 // Vista en texto plano (vista previa y navegador). Título y cliente en
@@ -86,9 +90,10 @@ export function ticketText(rows: TicketRow[], width: number): string[] {
   for (const r of rows) {
     if (r.kind === 'rule') out.push('-'.repeat(width));
     else if (r.kind === 'title') wrap(r.text, width).forEach((t) => out.push(center(t)));
-    else if (r.kind === 'big') wrap(r.text.toUpperCase(), width).forEach((t) => out.push(t));
+    else if (r.kind === 'big') wrap(r.text.toUpperCase(), Math.floor(width / 2)).forEach((t) => out.push(t));
     else if (r.kind === 'text') wrap(r.text, width).forEach((t) => out.push(r.center ? center(t) : t));
-    else { out.push(...itemLines(r.qty, r.text, width)); if (r.note) out.push(...noteLines(r.note, width)); }
+    else if (r.kind === 'note') out.push(...bigNoteLines(r.text, Math.floor(width / 2)));
+    else { out.push(...bigItemLines(r.qty, r.text, Math.floor(width / 2))); if (r.note) out.push(...bigNoteLines(r.note, Math.floor(width / 2), 2)); }
   }
   return out;
 }

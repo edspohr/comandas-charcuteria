@@ -91,7 +91,7 @@ export const bsaleWebhook = onRequest({ region: REGION, secrets, timeoutSeconds:
       const c = customerFromRaw(await api.get<RawClient>(`/clients/${id}.json`, { expand: '[attributes]' }));
       const existing = await db.collection('clients').where('bsaleClientId', '==', c.id).limit(1).get();
       if (!existing.empty) {
-        await existing.docs[0].ref.set(stripUndefined({ name: c.name, fantasyName: c.fantasyName ?? (existing.docs[0].get('fantasyName') === c.contactName ? null : existing.docs[0].get('fantasyName') ?? null), contactName: c.contactName ?? null, rut: c.rut, giro: c.giro, address: c.address, contactPhone: c.phone, email: c.email, invoicingComplete: !!(c.rut && c.name && c.address && c.giro), bsaleSyncedAt: Date.now() }), { merge: true });
+        await existing.docs[0].ref.set(stripUndefined({ name: c.name, fantasyName: existing.docs[0].get('fantasyNameLocal') ? existing.docs[0].get('fantasyName') ?? null : c.fantasyName ?? (existing.docs[0].get('fantasyName') === c.contactName ? null : existing.docs[0].get('fantasyName') ?? null), contactName: c.contactName ?? null, rut: c.rut, giro: c.giro, address: c.address, contactPhone: c.phone, email: c.email, invoicingComplete: !!(c.rut && c.name && c.address && c.giro), bsaleSyncedAt: Date.now() }), { merge: true });
       }
       // Clientes nuevos entran en la próxima corrida completa.
     }

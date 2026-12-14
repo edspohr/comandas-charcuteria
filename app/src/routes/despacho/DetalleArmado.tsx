@@ -1,3 +1,4 @@
+import { DeliveryBlock } from '@/components/orders/BoardViews';
 import { useEffect, useMemo, useState } from 'react';
 import OrderTotal from '@/components/orders/OrderTotal';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -11,7 +12,7 @@ import { assignPacker, markArmado, useOrder } from '@/data/orders';
 import { ChangeNoticeBox, ChangesHistory } from '@/components/orders/OrderChanges';
 import { PrintOrderButton, usePrintOrders } from '@/components/orders/PrintTicket';
 import { loadPrinter } from '@/lib/printer';
-import { formatDateLong, formatQty } from '@/lib/format';
+import { formatQty } from '@/lib/format';
 import { describeFirestoreError } from '@/lib/errors';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import { formatCLP } from '@/lib/pricing';
@@ -138,12 +139,7 @@ export default function DetalleArmado() {
         <h1 className="text-xl font-semibold text-charcoal-900 tracking-display uppercase mt-1">
           <Link to={`/clientes/${order.clientId}`} className="hover:text-brass-700">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</Link>
         </h1>
-        <p className="text-xs text-charcoal-300 mt-1 first-letter:uppercase">
-          Solicitado para {formatDateLong(order.requestedDate)} · {order.deliveryMode === 'retiro' ? 'Retiro' : (order.deliveryAddress ?? 'Despacho')}
-        </p>
-        <p className="text-sm text-charcoal-900 font-semibold mt-1">
-          {order.receivingHours ? `Recibe ${order.receivingHours}` : 'Sin horario de entrega'}
-        </p>
+        <DeliveryBlock order={order} className="mt-2" />
         {order.status !== 'anulado' && <PrintOrderButton order={order} className="mt-2" />}
       </header>
 

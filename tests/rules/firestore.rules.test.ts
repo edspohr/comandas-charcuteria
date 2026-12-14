@@ -462,3 +462,14 @@ describe('sello de PIN en el servidor (DT-01)', () => {
     await assertFails(getDoc(doc(as('u-bob', 'vendedor'), 'pinProofs', 'u-alice')));
   });
 });
+
+describe('valores de despacho por comuna (14-12)', () => {
+  it('admin y superadmin los editan; vendedor solo los lee; el resto de settings sigue en superadmin', async () => {
+    const rates = { rates: { Providencia: { interno: 3500 } }, extra: [], updatedAt: 1, updatedBy: 'x' };
+    await assertSucceeds(setDoc(doc(as('u-gaby', 'admin'), 'settings', 'shippingRates'), rates));
+    await assertSucceeds(setDoc(doc(as('u-ciro', 'superAdmin'), 'settings', 'shippingRates'), rates));
+    await assertFails(setDoc(doc(as('u-alice', 'vendedor'), 'settings', 'shippingRates'), rates));
+    await assertSucceeds(getDoc(doc(as('u-alice', 'vendedor'), 'settings', 'shippingRates')));
+    await assertFails(setDoc(doc(as('u-gaby', 'admin'), 'settings', 'app'), { cutoffHour: 12 }));
+  });
+});

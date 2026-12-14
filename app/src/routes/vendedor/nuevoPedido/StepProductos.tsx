@@ -11,6 +11,7 @@ import { isSellable, type Product, type StockDoc } from '@/domain/types';
 import Chip from '@/components/ui/Chip';
 import { FormatPicker } from './FormatPicker';
 import { applyFormatPicks } from '@/domain/orderDraft';
+import { findEnvelopeProduct, isTablaProduct } from '@/domain/envelopes';
 import { SamplePicker } from './SamplePicker';
 import { normText } from './draft';
 
@@ -49,6 +50,9 @@ export function StepProductos({
     return habitual.map((id) => byId.get(id)).filter((p): p is Product => !!p).slice(0, 12);
   }, [habitual, active]);
   const showRepeat = !!(lastOrder && onRepeat && lines.length === 0);
+  const envelopeProduct = useMemo(() => findEnvelopeProduct(products), [products]);
+  const openProduct = openProductId ? active.find((p) => p.id === openProductId) : undefined;
+  const envelope = openProduct && isTablaProduct(openProduct) ? envelopeProduct : undefined;
 
   return (
     <section className="space-y-5">
@@ -127,9 +131,12 @@ export function StepProductos({
           stock={stock}
           preferred={preferred.get(openProductId)}
           existing={lines.filter((l) => !l.sample && l.productId === openProductId)}
-          onCommit={(picks) => {
+          envelope={envelope}
+          existingEnvelopes={envelope ? lines.filter((l) => !l.sample && l.productId === envelope.id) : []}
+          onCommit={(picks, envelopePicks) => {
             const prod = active.find((p) => p.id === openProductId)!;
-            onLines(applyFormatPicks(lines, prod, picks));
+            const next = applyFormatPicks(lines, prod, picks);
+            onLines(envelope && envelopePicks ? applyFormatPicks(next, envelope, envelopePicks) : next);
           }}
           onClose={() => setOpenProductId(null)}
         />

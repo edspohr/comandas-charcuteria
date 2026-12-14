@@ -8,20 +8,24 @@ import { availableFor, semaphore } from '@/data/stock';
 import { type DraftLine } from '@/data/orders';
 import { formatQty } from '@/lib/format';
 import { computeLineSubtotal, formatCLP, unitPriceLabel } from '@/lib/pricing';
-import { type Product, type StockDoc } from '@/domain/types';
+import { type Product, type ProductFormat, type StockDoc } from '@/domain/types';
 import { type FormatPick } from '@/domain/orderDraft';
+import { envelopeFormatFor } from '@/domain/envelopes';
 
 // Hoja para elegir formato y cantidad de un producto (incluye el granel por kg).
 
 export function FormatPicker({
-  product, stock, existing, onCommit, onClose, preferred,
+  product, stock, existing, onCommit, onClose, preferred, envelope, existingEnvelopes = [],
 }: {
   product: Product;
   stock: Map<string, StockDoc>;
   existing: DraftLine[];
+  // Tablas charcuteras: el producto «Sobre» y sus líneas ya en el pedido.
+  envelope?: Product;
+  existingEnvelopes?: DraftLine[];
   preferred?: { formatId: string; date: number };
   // Todos los formatos tocados, de una vez (no uno por uno).
-  onCommit: (picks: FormatPick[]) => void;
+  onCommit: (picks: FormatPick[], envelopePicks?: FormatPick[]) => void;
   onClose: () => void;
 }) {
   const [pending, setPending] = useState<Record<string, { qty: number; notes: string }>>(() => {
@@ -30,13 +34,28 @@ export function FormatPicker({
     return initial;
   });
 
+  // Sobres: uno por tabla por defecto, del mismo tamaño; se puede ajustar.
+  const [withEnvelope, setWithEnvelope] = useState(existingEnvelopes.length > 0);
+  const [envQty, setEnvQty] = useState<Record<string, number>>(() => Object.fromEntries(existingEnvelopes.map((l) => [l.formatId, l.qty])));
+  const envNeeds = new Map<string, { format: ProductFormat; tablas: number }>();
+  if (envelope) {
+    for (const fmt of product.formats) {
+      const qty = pending[fmt.formatId]?.qty ?? 0;
+      const ef = qty > 0 ? envelopeFormatFor(fmt, envelope) : null;
+      if (ef) envNeeds.set(ef.formatId, { format: ef, tablas: (envNeeds.get(ef.formatId)?.tablas ?? 0) + qty });
+    }
+  }
+
   function commit() {
     const picks: FormatPick[] = [];
     for (const fmt of product.formats) {
       const p = pending[fmt.formatId];
       if (p) picks.push({ format: fmt, qty: p.qty, notes: p.notes || undefined });
     }
-    onCommit(picks);
+    const envelopePicks = envelope
+      ? envelope.formats.map((f) => ({ format: f, qty: withEnvelope ? (envQty[f.formatId] ?? envNeeds.get(f.formatId)?.tablas ?? 0) : 0 }))
+      : undefined;
+    onCommit(picks, envelopePicks);
     onClose();
   }
 
@@ -92,6 +111,21 @@ export function FormatPicker({
           );
         })}
       </ul>
+      {envelope && (envNeeds.size > 0 || existingEnvelopes.length > 0) && (
+        <div className="mt-4 rounded-md border border-brass-300 bg-brass-50 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium text-charcoal-900">
+            <input type="checkbox" className="w-5 h-5" checked={withEnvelope} onChange={(e) => setWithEnvelope(e.target.checked)} />
+            Con sobre de presentación
+          </label>
+          <p className="text-[11px] text-charcoal-500 mt-0.5">Un sobre por tabla, se cobra aparte. Desmarque si el cliente la compra sin sobre.</p>
+          {withEnvelope && [...envelope.formats].filter((f) => envNeeds.has(f.formatId) || envQty[f.formatId]).map((f) => (
+            <div key={f.formatId} className="mt-2.5">
+              <p className="text-xs text-charcoal-700 mb-1">Sobre {f.label}{f.priceCLP ? ` · ${formatCLP(f.priceCLP)} c/u` : ''}</p>
+              <Stepper value={envQty[f.formatId] ?? envNeeds.get(f.formatId)?.tablas ?? 0} onChange={(qty) => setEnvQty((s) => ({ ...s, [f.formatId]: qty }))} step={1} decimals={0} quick={[1, 5, 10]} />
+            </div>
+          ))}
+        </div>
+      )}
       <div className={SHEET_ACTIONS}>
         <Button variant="secondary" onClick={onClose} className="flex-1">Cancelar</Button>
         <Button onClick={commit} className="flex-1">Agregar</Button>

@@ -1,5 +1,5 @@
 import { Icon } from '@/components/ui/Icon';
-import { windowKey, windowTimes } from '@/domain/delivery';
+import { windowKey } from '@/domain/delivery';
 import { isStrictStock } from '@/domain/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -10,21 +10,22 @@ import { useClients } from '@/data/clients';
 import { syncStockFromBsale, useAllStock, useSyncState } from '@/data/stock';
 import { useSettings } from '@/data/settings';
 import { useUsers } from '@/data/users';
-import { CompactRow, OrderDrawer, OrderList, SummaryStrip, type BoardView } from '@/components/orders/BoardViews';
+import { ApprovalChip, CompactRow, DeliveryDate, LinesSummary, OrderDrawer, OrderList, SummaryStrip, type BoardView } from '@/components/orders/BoardViews';
 import { can, isReadOnly, isSeller } from '@/domain/permissions';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ui/ErrorBanner';
-import SampleTag from '@/components/orders/SampleTag';
 import SampleFollowups from '@/components/orders/SampleFollowups';
 import PickingTotals from '@/components/orders/PickingTotals';
 import { usePrintOrders } from '@/components/orders/PrintTicket';
 import { loadPrinter } from '@/lib/printer';
 import { ChangeItems, lastChange } from '@/components/orders/OrderChanges';
-import { lineKey, sampleLabel } from '@/domain/samples';
-import { ApprovalDialog, AnularDialog, DeliverDialog, DispatchDialog, TrasladoDialog, SalidaMuestrasDialog, VincularDocumentoDialog } from '@/components/orders/OrderDialogs';
+import { ApprovalDialog, AnularDialog, DeliverDialog, DispatchDialog, TrasladoDialog, SalidaMuestrasDialog, VincularDocumentoDialog, linkDocumentWithPin } from '@/components/orders/OrderDialogs';
+import { useBsaleDocuments } from '@/data/bsale';
+import { awaitsDocument, suggestDocument } from '@/domain/linking';
+import type { BsaleDocument } from '@/integrations/bsale/BsaleClient';
 import { COLUMNS, actionForDrop, cardTone, columnFor, nextAction, type ActionKind, type ColumnId, type Tone } from '@/domain/kanban';
 import { DEFAULT_KANBAN_THRESHOLDS, ORDER_STATUS_LABEL, type Order, type OrderStatus, type Role } from '@/domain/types';
-import { addDaysIso, formatDateShort, todayInSantiago } from '@/lib/format';
+import { addDaysIso, todayInSantiago } from '@/lib/format';
 import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 import { describeFirestoreError } from '@/lib/errors';
 import Chip from '@/components/ui/Chip';
@@ -153,6 +154,18 @@ export default function Tablero() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const printOrders = usePrintOrders();
+  // Por facturar (14-12): la factura de Bsale que calza con el pedido se
+  // muestra en la tarjeta y quien vincula lo hace con un toque (con PIN).
+  const { documents } = useBsaleDocuments({ limit: 150 });
+  const suggestedDocs = useMemo(() => {
+    const m = new Map<string, BsaleDocument>();
+    for (const o of orders) if (awaitsDocument(o)) { const d = suggestDocument(o, documents.filter((x) => !x.linkedOrderId)); if (d) m.set(o.id, d); }
+    return m;
+  }, [orders, documents]);
+  async function quickLink(order: Order, d: BsaleDocument) {
+    setActionError(null);
+    try { await linkDocumentWithPin(order, d, uid); } catch (e) { setActionError(describeFirestoreError(e)); }
+  }
   async function run(kind: ActionKind, order: Order) {
     setActionError(null);
     try {
@@ -418,6 +431,7 @@ export default function Tablero() {
                     onDragEnd={() => { setDragId(null); setOverCol(null); }}
                     compact={isCerrado}
                     isShop={internalShopIds.has(o.clientId)}
+                    invoice={awaitsDocument(o) ? { doc: suggestedDocs.get(o.id), canLink: can(role, 'order.link'), onLink: (d) => quickLink(o, d) } : undefined}
                   />
                 ))}
                 {isCerrado && list.length > 30 && <p className="text-[11px] text-charcoal-300 px-1">+ {list.length - 30} más</p>}
@@ -467,7 +481,8 @@ function detailPath(o: Order, role: Role, uid: string): string {
 }
 
 
-function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable, onDragStart, onDragEnd, compact, isShop }: {
+function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable, onDragStart, onDragEnd, compact, isShop, invoice }: {
+  invoice?: { doc?: BsaleDocument; canLink: boolean; onLink: (d: BsaleDocument) => void };
   onOpen?: () => void;
   order: Order;
   tone: { tone: Tone; reasons: string[] };
@@ -484,7 +499,6 @@ function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable
   const anyPending = order.lines.some((l) => l.pendingProductionQty > 0);
   const packer = order.assignedPackerId ? nameOf(order.assignedPackerId) : null;
   const vendedor = nameOf(order.createdBy);
-  const late = tone.tone === 'red' && tone.reasons.includes('Atrasado');
   return (
     <article
       draggable={draggable}
@@ -502,10 +516,12 @@ function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable
       </div>
       <Link to={detailTo} onClick={(e) => { if (onOpen) { e.preventDefault(); onOpen(); } }} className="block font-semibold text-charcoal-900 text-sm leading-tight mt-0.5 truncate">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</Link>
       <p className="text-[10px] text-charcoal-500 mt-0.5">Origen: {order.stockSource === 'tienda' ? 'Tienda' : 'Fábrica'}{order.priceList === 'detalle' && <span className="ml-1.5 font-semibold uppercase tracking-display text-brass-700">Detalle</span>}</p>
-      <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-charcoal-500">
-        <span className={'first-letter:uppercase ' + (late ? 'text-red-700 font-semibold' : '')}>{formatDateShort(order.requestedDate)}{windowTimes(order.deliveryWindow) ? ` ${windowTimes(order.deliveryWindow)}` : ''} · {order.deliveryMode === 'retiro' ? 'retiro' : order.shipping?.carrier === 'logiflex' ? 'LOGIFLEX' : 'despacho'}</span>
-        <span className="font-semibold text-charcoal-700">{orderGrandTotal(order) ? formatCLP(orderGrandTotal(order)) : `${order.lines.length} lín.`}</span>
+      <div className="flex items-center justify-between gap-2 mt-1.5">
+        <DeliveryDate order={order} size={compact ? 'sm' : 'md'} />
+        <span className="font-semibold text-charcoal-700 text-[11px] shrink-0">{orderGrandTotal(order) ? formatCLP(orderGrandTotal(order)) : `${order.lines.length} lín.`}</span>
       </div>
+      <p className="text-[11px] text-charcoal-500 mt-1">{order.deliveryMode === 'retiro' ? 'Retiro en tienda' : order.shipping?.carrier === 'logiflex' ? 'Despacho LOGIFLEX' : 'Despacho'}{order.deliveryMode !== 'retiro' && order.deliveryAddress ? ` · ${order.deliveryAddress}` : ''}</p>
+      <ApprovalChip order={order} />
       {order.changeNotice && lastChange(order) && (
         <div className="mt-1.5 rounded border border-orange-300 bg-white/70 px-1.5 py-1">
           <p className="text-[10px] uppercase tracking-display font-semibold text-orange-800">{order.changeNotice.for === 'armado' ? 'Modificado por el vendedor' : 'Rebajado en armado'}</p>
@@ -513,23 +529,23 @@ function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable
           {lastChange(order)!.items.length > 3 && <p className="text-[10px] text-charcoal-400">+ {lastChange(order)!.items.length - 3} cambio(s) más</p>}
         </div>
       )}
-      {!compact && (
-        <ul className="mt-1.5 text-[11px] text-charcoal-500 space-y-0.5">
-          {order.lines.slice(0, 2).map((l) => (
-            <li key={lineKey(l)} className="truncate">{l.sample ? <><SampleTag />{l.productName} <span className="text-charcoal-300">{sampleLabel(l)}</span></> : <>{l.qty} × {l.productName} <span className="text-charcoal-300">{l.formatLabel}</span></>}</li>
-          ))}
-          {order.lines.length > 2 && <li className="text-charcoal-300">+ {order.lines.length - 2} más</li>}
-        </ul>
-      )}
+      {!compact && <LinesSummary order={order} />}
       {(tone.reasons.length > 0 || anyPending || packer || isShop || order.source === 'whatsapp') && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {order.source === 'whatsapp' && <span className="rounded px-1.5 py-0.5 text-[10px] uppercase tracking-display bg-emerald-50 text-emerald-800 border border-emerald-200" title="Importado del grupo de WhatsApp">WhatsApp</span>}
           {isShop && <span className="rounded px-1.5 py-0.5 text-[10px] uppercase tracking-display bg-charcoal-900 text-cream-50 border border-charcoal-900">Tienda</span>}
-          {tone.reasons.map((r) => (
+          {tone.reasons.filter((r) => !r.startsWith('Espera aprobación')).map((r) => (
             <span key={r} className={'rounded px-1.5 py-0.5 text-[10px] uppercase tracking-display border ' + (tone.tone === 'red' ? 'bg-red-50 text-red-700 border-red-200' : tone.tone === 'amber' ? 'bg-brass-50 text-brass-700 border-brass-300' : 'bg-charcoal-50 text-charcoal-500 border-charcoal-100')}>{r}</span>
           ))}
           {anyPending && <span className="rounded px-1.5 py-0.5 text-[10px] uppercase tracking-display bg-brass-50 text-brass-700 border border-brass-300">Espera stock</span>}
           {packer && <span className="rounded px-1.5 py-0.5 text-[10px] uppercase tracking-display bg-blue-50 text-blue-800 border border-blue-200">{packer}</span>}
+        </div>
+      )}
+      {invoice && (
+        <div className={'mt-1.5 rounded border px-1.5 py-1 text-[11px] ' + (invoice.doc ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-charcoal-100 bg-cream-100/60 text-charcoal-600')}>
+          {invoice.doc ? <>Factura en Bsale <strong className="font-mono">{invoice.doc.number}</strong> · falta vincularla</> : 'Falta vincular la factura de Bsale'}
+          {!invoice.canLink && <span className="block text-[10px] text-charcoal-500">La vincula administración (Facturar → vincular documento).</span>}
+          {invoice.canLink && invoice.doc && <button onClick={() => invoice.onLink(invoice.doc!)} className="mt-1 block rounded bg-emerald-700 text-white px-2 py-0.5 text-[10px] uppercase tracking-display hover:bg-emerald-800">Vincular {invoice.doc.number}</button>}
         </div>
       )}
       <div className="mt-2 flex items-center justify-between gap-2">

@@ -1,3 +1,4 @@
+import { windowTimes } from '@/domain/delivery';
 import { batchCall } from '@/data/productionBatches';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -82,7 +83,7 @@ export default function PendienteBsale() {
                     <Link to={`/vendedor/mis/${o.id}`} className="font-mono text-charcoal-900 hover:text-brass-700">{o.id}</Link>{' '}
                     <span className="font-semibold text-charcoal-900">{o.clientSnapshot.fantasyName ?? o.clientSnapshot.name}</span>
                   </p>
-                  <p className="text-xs text-charcoal-500">{ORDER_STATUS_LABEL[o.status]} · entrega {formatDateShort(o.requestedDate)}{orderGrandTotal(o) ? ` · ${formatCLP(orderGrandTotal(o))}` : ''}</p>
+                  <p className="text-xs text-charcoal-500">{ORDER_STATUS_LABEL[o.status]} · entrega {formatDateShort(o.requestedDate)}{windowTimes(o.deliveryWindow) ? ` ${windowTimes(o.deliveryWindow)}` : ''} · {o.deliveryMode === 'retiro' ? 'retiro' : o.deliveryAddress ?? 'despacho'}{orderGrandTotal(o) ? ` · ${formatCLP(orderGrandTotal(o))}` : ''}</p>
                   {d && <p className="text-xs mt-1"><Pill tone="warn">Sugerido</Pill> <span className="font-mono">{d.number}</span> · {formatCLP(d.totalCLP)} · {new Date(d.emittedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</p>}
                 </div>
                 {canAct && (

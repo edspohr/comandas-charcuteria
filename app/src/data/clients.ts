@@ -45,7 +45,8 @@ function mirrorFromBsale(remote: BsaleCustomer, local: Client | undefined, now: 
   const merged: Client = {
     id: local?.id ?? remote.id,
     name: remote.name,
-    fantasyName: remote.fantasyName ?? local?.fantasyName,
+    fantasyName: local?.fantasyNameLocal ? local.fantasyName : remote.fantasyName ?? local?.fantasyName,
+    fantasyNameLocal: local?.fantasyNameLocal,
     rut: remote.rut ?? local?.rut,
     giro: remote.giro ?? local?.giro,
     address: remote.address ?? local?.address,
@@ -244,7 +245,7 @@ export async function updateClientAdmin(client: Client, patch: ClientAdminPatch,
     const own: Record<string, unknown> = {};
     if (patch.receivingHours !== undefined) own.receivingHours = patch.receivingHours.trim() || null;
     if (patch.deliveryMode !== undefined) own.deliveryMode = patch.deliveryMode;
-    if (patch.fantasyName !== undefined) own.fantasyName = patch.fantasyName.trim() || null;
+    if (patch.fantasyName !== undefined && (patch.fantasyName.trim() || null) !== (client.fantasyName ?? null)) { own.fantasyName = patch.fantasyName.trim() || null; own.fantasyNameLocal = true; }
     if (patch.notes !== undefined) own.notes = patch.notes.trim() || null;
     if (patch.ownerUid !== undefined && patch.ownerUid !== (client.ownerUid ?? '')) Object.assign(own, { ownerUid: patch.ownerUid || null, ownerAssignmentSource: 'manual', ownerAssignedBy: by, ownerAssignedAt: serverTimestamp(), ownerAssignmentEvidence: null });
     if (Object.keys(own).length) await updateDoc(doc(db, 'clients', client.id), own);

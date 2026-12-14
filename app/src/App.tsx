@@ -21,6 +21,7 @@ const PendienteBsale = lazy(() => import('./routes/admin/PendienteBsale'));
 const Oportunidades = lazy(() => import('./routes/oportunidades/Oportunidades'));
 const CuentasPorCobrar = lazy(() => import('./routes/clientes/CuentasPorCobrar'));
 const Compras = lazy(() => import('./routes/compras/Compras'));
+const Comunas = lazy(() => import('./routes/admin/Comunas'));
 import UpdateToast from './components/UpdateToast';
 import AppShell from './components/AppShell';
 import RouteGuard from './components/RouteGuard';
@@ -183,6 +184,16 @@ export default function App() {
             <RouteGuard current={current} route="pendienteBsale">
               <AppShell current={current!}>
                 <PendienteBsale />
+              </AppShell>
+            </RouteGuard>
+          }
+        />
+        <Route
+          path="/admin/comunas"
+          element={
+            <RouteGuard current={current} route="comunas">
+              <AppShell current={current!}>
+                <Comunas />
               </AppShell>
             </RouteGuard>
           }

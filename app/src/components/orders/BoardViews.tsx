@@ -7,7 +7,9 @@ import Button from '@/components/ui/Button';
 import { useUsers } from '@/data/users';
 import { COLUMNS, columnFor, type ActionKind, type ColumnId, type Tone } from '@/domain/kanban';
 import { ORDER_STATUS_LABEL, type Order } from '@/domain/types';
-import { formatDateShort, formatQty } from '@/lib/format';
+import { addDaysIso, formatDateShort, formatQty, todayInSantiago } from '@/lib/format';
+import { awaitingApproval } from '@/domain/exceptions';
+import { lineKey } from '@/domain/samples';
 import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 
 // Tablero en tres niveles: franja de resumen (visión general), vistas
@@ -19,6 +21,49 @@ export interface NextActionInfo { kind: ActionKind; label: string }
 
 export const orderKg = (o: Order) => o.lines.reduce((s, l) => s + (l.unit === 'kg' ? (l.packedQty ?? l.qty) : (l.packedWeightKg ?? 0)), 0);
 const TONE_DOT: Record<Tone, string> = { red: 'bg-red-600', amber: 'bg-brass-500', neutral: 'bg-emerald-500', gray: 'bg-charcoal-200' };
+
+// ---------- Fecha de entrega y detalle (Eduannis, 11-12 y 14-12) ----------
+
+// Día de entrega bien visible: Hoy / Mañana / Atrasado con color, y el horario.
+export function DeliveryDate({ order, size = 'md' }: { order: Order; size?: 'sm' | 'md' }) {
+  const today = todayInSantiago();
+  const open = !['despachado', 'entregado', 'anulado'].includes(order.status);
+  const d = order.requestedDate;
+  const [label, cls] = open && d < today ? ['Atrasado', 'bg-red-600 text-white border-red-600']
+    : d === today ? ['Hoy', 'bg-charcoal-900 text-cream-50 border-charcoal-900']
+    : d === addDaysIso(today, 1) ? ['Mañana', 'bg-brass-100 text-brass-800 border-brass-300']
+    : [null, 'bg-white text-charcoal-900 border-charcoal-300'];
+  const hours = windowTimes(order.deliveryWindow) || order.deliveryWindow?.note || '';
+  return (
+    <span className={'inline-flex flex-wrap items-center gap-x-1.5 rounded-md border px-2 py-0.5 font-semibold leading-snug ' + (size === 'md' ? 'text-sm ' : 'text-xs ') + cls}>
+      {label && <span className="uppercase tracking-display">{label}</span>}
+      <span className="first-letter:uppercase">{formatDateShort(d)}</span>
+      {hours && <span className="tabular-nums">{hours}</span>}
+    </span>
+  );
+}
+
+// Productos del pedido, legibles (cantidad en negrita, notas visibles).
+export function LinesSummary({ order, max = 8, size = 'md' }: { order: Order; max?: number; size?: 'sm' | 'md' }) {
+  const lines = order.lines.filter((l) => !l.shortReason);
+  return (
+    <ul className={'mt-1.5 space-y-0.5 text-charcoal-800 ' + (size === 'md' ? 'text-[13px]' : 'text-xs')}>
+      {lines.slice(0, max).map((l) => (
+        <li key={lineKey(l)} className="leading-snug">
+          <span className="font-semibold tabular-nums">{l.sample ? sampleLabel(l) : formatQty(l.qty, l.unit)}</span>{' '}
+          {l.sample && <SampleTag />}{l.productName} <span className="text-charcoal-500">{l.formatLabel}</span>
+          {l.notes && <span className="block text-brass-800 font-medium">› {l.notes}</span>}
+        </li>
+      ))}
+      {lines.length > max && <li className="text-charcoal-400">+ {lines.length - max} más</li>}
+    </ul>
+  );
+}
+
+export function ApprovalChip({ order }: { order: Order }) {
+  if (!awaitingApproval(order)) return null;
+  return <span className="inline-block rounded px-1.5 py-0.5 text-[10px] uppercase tracking-display bg-brass-50 text-brass-800 border border-brass-300" title={order.approval?.reasons.join(' · ')}>Espera aprobación de Ciro · aún no se arma</span>;
+}
 
 // ---------- Resumen ----------
 
@@ -64,16 +109,22 @@ export function SummaryStrip({ byColumn, toneOf, showMoney, active, onPick }: {
 
 export function CompactRow({ order, tone, action, onAction, onOpen }: { order: Order; tone: ToneInfo; action: NextActionInfo; onAction: (k: ActionKind) => void; onOpen: () => void }) {
   return (
-    <div className="flex items-center gap-2 rounded-md bg-white border border-charcoal-100 px-2 py-1.5 text-xs" title={tone.reasons.join(' · ') || undefined}>
-      <span className={'w-2 h-2 rounded-full shrink-0 ' + TONE_DOT[tone.tone]} />
-      <button onClick={onOpen} className="min-w-0 flex-1 text-left">
-        <span className="font-semibold text-charcoal-900 truncate block">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</span>
-        <span className="text-[10px] text-charcoal-500">Origen: {order.stockSource === 'tienda' ? 'Tienda' : 'Fábrica'}</span>
-        <span className="text-[10px] text-charcoal-300">{order.id.replace(/^PED-\d{4}-/, '#')} · <span className="first-letter:uppercase">{formatDateShort(order.requestedDate)}{windowTimes(order.deliveryWindow) ? ` ${windowTimes(order.deliveryWindow)}` : ''}</span>{orderGrandTotal(order) ? ` · ${formatCLP(orderGrandTotal(order))}` : ''}</span>
-      </button>
-      {action.kind !== 'none' && action.kind !== 'anular' && (
-        <button onClick={() => onAction(action.kind)} className="shrink-0 rounded bg-charcoal-700 text-cream-50 px-2 py-1 text-[10px] uppercase tracking-display hover:bg-charcoal-900">{action.label}</button>
-      )}
+    <div className="rounded-md bg-white border border-charcoal-100 px-2 py-1.5 text-xs" title={tone.reasons.join(' · ') || undefined}>
+      <div className="flex items-start gap-2">
+        <span className={'mt-1.5 w-2 h-2 rounded-full shrink-0 ' + TONE_DOT[tone.tone]} />
+        <button onClick={onOpen} className="min-w-0 flex-1 text-left">
+          <span className="font-semibold text-charcoal-900 text-sm truncate block">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</span>
+          <span className="block mt-0.5"><DeliveryDate order={order} size="sm" /></span>
+          <span className="block text-[10px] text-charcoal-500 mt-0.5">{order.id.replace(/^PED-\d{4}-/, '#')} · {order.deliveryMode === 'retiro' ? 'Retiro' : order.shipping?.carrier === 'logiflex' ? 'LOGIFLEX' : 'Despacho'} · Origen: {order.stockSource === 'tienda' ? 'Tienda' : 'Fábrica'}{orderGrandTotal(order) ? ` · ${formatCLP(orderGrandTotal(order))}` : ''}</span>
+        </button>
+        {action.kind !== 'none' && action.kind !== 'anular' && (
+          <button onClick={() => onAction(action.kind)} className="shrink-0 rounded bg-charcoal-700 text-cream-50 px-2 py-1 text-[10px] uppercase tracking-display hover:bg-charcoal-900">{action.label}</button>
+        )}
+      </div>
+      <div className="pl-4">
+        <ApprovalChip order={order} />
+        <LinesSummary order={order} max={4} size="sm" />
+      </div>
     </div>
   );
 }
@@ -135,6 +186,25 @@ export function OrderList({ orders, toneOf, actionOf, onAction, onOpen, showMone
   );
 }
 
+// ---------- Entrega (fecha, horario, dirección y notas) ----------
+
+// Lo que necesita quien factura y despacha (Rafael y Miguel, 14-12): la
+// dirección elegida en el pedido, no todas las del cliente.
+export function DeliveryBlock({ order, className = '' }: { order: Order; className?: string }) {
+  const hours = windowTimes(order.deliveryWindow);
+  return (
+    <section className={'rounded-md border border-charcoal-200 bg-white p-3 text-sm ' + className}>
+      <p className="eyebrow mb-1.5">Entrega</p>
+      <DeliveryDate order={order} />
+      <p className="mt-1.5 text-charcoal-900 font-medium">
+        {order.deliveryMode === 'retiro' ? 'Retiro en tienda' : `Despacho${order.shipping ? ` · ${order.shipping.carrier === 'logiflex' ? 'LOGIFLEX' : 'Equipo interno'}${order.shipping.comuna ? ` · ${order.shipping.comuna}` : ''}` : ''}`}
+      </p>
+      {order.deliveryMode !== 'retiro' && <p className="text-charcoal-800">{order.deliveryAddress || 'Sin dirección'}</p>}
+      {(order.deliveryWindow?.note || (!hours && order.receivingHours)) && <p className="mt-1 text-brass-800 font-medium">› {order.deliveryWindow?.note || order.receivingHours}</p>}
+    </section>
+  );
+}
+
 // ---------- Detalle lateral ----------
 
 export function OrderDrawer({ order, tone, action, onAction, onClose, detailTo, showMoney }: {
@@ -154,7 +224,8 @@ export function OrderDrawer({ order, tone, action, onAction, onClose, detailTo, 
           <p className="eyebrow">{order.id} · {ORDER_STATUS_LABEL[order.status]}</p>
           <p className="text-xs text-charcoal-500">Origen del stock: {order.stockSource === 'tienda' ? 'Tienda' : 'Fábrica'}</p>
           <h2 className="text-lg font-semibold text-charcoal-900 leading-tight truncate">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</h2>
-          <p className="text-xs text-charcoal-500 first-letter:uppercase">{formatDateShort(order.requestedDate)} · {order.deliveryMode === 'retiro' ? 'retiro' : 'despacho'} · {nameOf(order.createdBy)}</p>
+          <p className="mt-1"><DeliveryDate order={order} /></p>
+          <p className="text-xs text-charcoal-500 mt-1">{order.deliveryMode === 'retiro' ? 'Retiro en tienda' : 'Despacho'} · {nameOf(order.createdBy)}</p>
         </div>
         <button onClick={onClose} className="text-charcoal-300 hover:text-charcoal-700 text-xl w-8 h-8 shrink-0" aria-label="Cerrar">×</button>
       </header>
@@ -179,9 +250,7 @@ export function OrderDrawer({ order, tone, action, onAction, onClose, detailTo, 
           </ul>
           <p className="text-xs text-charcoal-500 mt-1.5 flex justify-between"><span>{kg ? `${formatQty(kg, 'kg')} en total` : ''}</span>{showMoney && orderGrandTotal(order) ? <strong className="text-charcoal-900">{formatCLP(orderGrandTotal(order))}</strong> : null}</p>
         </section>
-        {(order.deliveryAddress || order.receivingHours) && (
-          <section className="text-xs text-charcoal-700"><p className="eyebrow mb-1">Entrega</p>{order.deliveryAddress}{order.receivingHours ? ` · ${order.receivingHours}` : ''}</section>
-        )}
+        <DeliveryBlock order={order} />
         {order.invoiceRef && <section className="text-xs"><p className="eyebrow mb-1">Documento</p>{order.invoiceRef}{(order as Order & { invoiceUrl?: string }).invoiceUrl ? <> · <a className="underline" href={(order as Order & { invoiceUrl?: string }).invoiceUrl} target="_blank" rel="noreferrer">PDF</a></> : null}</section>}
         <section>
           <p className="eyebrow mb-1.5">Historial</p>

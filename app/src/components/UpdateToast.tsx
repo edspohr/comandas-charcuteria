@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
-// Busca versión nueva cada 15 minutos y la aplica sola cuando el usuario
-// deja la pestaña (cambia de pestaña o de app): un equipo quedó con una
-// versión de noviembre durante el go-live (07-12) y creó pedidos sin precio.
-// Los borradores viven en localStorage, así que recargar no pierde trabajo.
+// Versión nueva: se busca cada 15 minutos y además apenas el equipo vuelve a
+// la app (pantalla encendida, cambio de pestaña, conexión recuperada), porque
+// un tablet que pasa la noche apagado no corre el intervalo (15-12: el
+// tablet de armado imprimió la comanda vieja al día siguiente del deploy).
+// Se aplica sola cuando el usuario deja la pestaña o después de 2 minutos sin
+// tocar la pantalla. Los borradores viven en localStorage, así que recargar
+// no pierde trabajo.
 const CHECK_EVERY_MS = 15 * 60_000;
+const IDLE_APPLY_MS = 2 * 60_000;
 
 export default function UpdateToast() {
   const {
@@ -13,7 +17,12 @@ export default function UpdateToast() {
     updateServiceWorker,
   } = useRegisterSW({
     onRegisteredSW(_url, reg) {
-      if (reg) setInterval(() => { reg.update().catch(() => undefined); }, CHECK_EVERY_MS);
+      if (!reg) return;
+      const check = () => { reg.update().catch(() => undefined); };
+      setInterval(check, CHECK_EVERY_MS);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      window.addEventListener('focus', check);
+      window.addEventListener('online', check);
     },
     onRegisterError(err) { console.warn('[sw] register error', err); },
   });
@@ -24,9 +33,16 @@ export default function UpdateToast() {
     const apply = () => { void updateServiceWorker(true); };
     // Pestaña oculta o recién vuelta: nadie está escribiendo en este instante.
     if (document.visibilityState === 'hidden') { apply(); return; }
-    const onVis = () => apply();
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    let idle = window.setTimeout(apply, IDLE_APPLY_MS);
+    const touched = () => { window.clearTimeout(idle); idle = window.setTimeout(apply, IDLE_APPLY_MS); };
+    const activity = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    activity.forEach((e) => window.addEventListener(e, touched, { passive: true }));
+    document.addEventListener('visibilitychange', apply);
+    return () => {
+      window.clearTimeout(idle);
+      activity.forEach((e) => window.removeEventListener(e, touched));
+      document.removeEventListener('visibilitychange', apply);
+    };
   }, [needRefresh, updateServiceWorker]);
 
   if (!needRefresh || dismissed) return null;
@@ -35,7 +51,7 @@ export default function UpdateToast() {
     <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm z-40 card p-4 border-brass-500 bg-cream-50 shadow-lift">
       <p className="eyebrow">Actualización disponible</p>
       <p className="text-sm text-charcoal-700 mt-1 mb-3">
-        Hay una versión nueva de Comandas. Recargue para verla.
+        Hay una versión nueva de Comandas. Recargue para verla; si nadie toca la pantalla, se recarga sola en 2 minutos.
       </p>
       <div className="flex gap-2">
         <button

@@ -4,6 +4,7 @@ import { ModalShell } from '@/components/ui/Sheet';
 import { useUsers } from '@/data/users';
 import { ticketFor, ticketText } from '@/domain/ticket';
 import type { Order } from '@/domain/types';
+import { BUILD_LABEL } from '@/lib/buildInfo';
 import { loadPrinter, printTickets, usePrinter, type PrinterSettings } from '@/lib/printer';
 
 // Comandas impresas (Fase 3): botón por pedido, en lote y al tomar.
@@ -61,10 +62,11 @@ export function PrinterSettingsDialog({ sample, onClose }: { sample?: Order; onC
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.autoOnTake} onChange={(e) => setS({ ...s, autoOnTake: e.target.checked })} className="w-4 h-4" /> Imprimir la comanda apenas tomo un pedido</label>
         {preview && (
           <div>
-            <p className="eyebrow mb-1.5">Vista previa</p>
+            <p className="eyebrow mb-1.5">Vista previa <span className="normal-case tracking-normal text-charcoal-400">· versión {BUILD_LABEL}</span></p>
             <pre className="card p-3 text-[10px] leading-tight overflow-x-auto bg-white font-mono">{preview}</pre>
           </div>
         )}
+        <p className="text-[11px] text-charcoal-400">Versión de Comandas en este equipo: {BUILD_LABEL}. Si es anterior al último aviso de cambios, cierre y vuelva a abrir Comandas.</p>
         <div className="flex gap-2">
           {sample && <Button variant="secondary" onClick={() => print([sample], s)} className="flex-1">Imprimir prueba</Button>}
           <Button onClick={onClose} className="flex-1">Listo</Button>

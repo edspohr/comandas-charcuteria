@@ -3,7 +3,12 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'node:path';
 
+// Fecha y hora de la compilación (hora de Chile), visible en Impresora y en
+// el menú para saber qué versión tiene cada equipo (soporte 15-12).
+const BUILD_LABEL = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '');
+
 export default defineConfig({
+  define: { __BUILD_LABEL__: JSON.stringify(BUILD_LABEL) },
   plugins: [
     react(),
     VitePWA({

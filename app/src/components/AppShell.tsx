@@ -12,6 +12,7 @@ import { useScrollLock } from '@/lib/scrollLock';
 import { useMyOpportunityAlerts } from '@/data/opportunities';
 import OpportunityReminder from '@/components/OpportunityReminder';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import { BUILD_LABEL } from '@/lib/buildInfo';
 
 // Navegación con grupos y orden fijos (cada perfil ve solo lo suyo):
 //   Pedidos · Clientes · Producción · Gestión · Administración · Mi cuenta
@@ -237,6 +238,7 @@ function AccountMenu({ className, light = false, name, roleLabel }: { className:
       <InstallButton variant="menu" className={item + ' text-charcoal-800'} />
       <button className={item + ' text-charcoal-800'} onClick={() => lockNow()}><Icon name="lock" size={18} className="text-brass-600" /> Bloquear ahora</button>
       <button className={item + ' text-red-700'} onClick={() => void signOut()}><Icon name="logout" size={18} /> Cerrar sesión</button>
+      <p className="px-3 py-2 text-[10px] text-charcoal-400">Versión {BUILD_LABEL}</p>
     </div>
   );
 }

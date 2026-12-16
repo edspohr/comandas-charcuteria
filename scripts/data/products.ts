@@ -52,14 +52,14 @@ export const products: Product[] = [
      granel(10400)]),
 
   p('prieta', 'Prieta', 'longanizas',
-    [sachet('sachet-2u-275g', 'Sachet 2 unidades (275 g)', 275, 10400)]),
+    [sachet('sachet-2u-275g', 'Sachet 2 unidades (210 g)', 210, 10400)]),
 
   p('vienesa-frankfurt', 'Vienesa Frankfurt', 'longanizas',
     [sachet('sachet-5u-350g', 'Sachet 5 unidades (350 g)', 350, 10350)],
     { aliases: ['vienesa'] }),
 
   p('chistorra', 'Chistorra Ahumada', 'longanizas',
-    [sachet('sachet-5u-350g', 'Sachet 5 unidades (350 g)', 350, 12000)]),
+    [sachet('sachet-5u-350g', 'Sachet 6 unidades (400 g)', 400, 12000)]),
 
   // -------------------- PRODUCTOS MADURADOS --------------------
   p('bresaola', 'Bresaola', 'madurados',

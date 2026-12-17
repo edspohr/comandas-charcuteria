@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { addDoc, arrayUnion, collection, doc, getDoc, limit, onSnapshot, orderBy, query, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
-import { db, storage } from './firebase';
+import { db, functions, storage } from './firebase';
+import { withPin } from './pin';
+import { remaining } from '../../../functions/src/production/model';
 import { forStorage } from '@/lib/docFiles';
 import { describeFirestoreError } from '@/lib/errors';
-import { applyReception, isOpenOrder, lotsFrom, normText, type Purchase, type PurchaseOrder, type PurchaseOrderItem, type PurchaseDocument, type ReceivedBox, type Supplier, type Supply, type SupplyKind, type SupplyLot, type SupplyUnit } from '@/domain/purchases';
+import { applyReception, fmtSupplyQty, isOpenOrder, lotsFrom, normText, type Purchase, type PurchaseOrder, type PurchaseOrderItem, type PurchaseDocument, type ReceivedBox, type Supplier, type Supply, type SupplyKind, type SupplyLot, type SupplyUnit } from '@/domain/purchases';
 
 // Compras e insumos (ADR-0017). Administración crea las compras por recibir;
 // producción, despacho y superAdmin reciben (firestore.rules).
@@ -20,9 +23,10 @@ function useCollection<T>(path: string, order?: [string, 'asc' | 'desc'], max?: 
   return state;
 }
 
+// Los insumos eliminados (archived) no aparecen en ninguna lista.
 export const useSupplies = () => {
   const s = useCollection<Supply>('supplies');
-  return { ...s, items: [...s.items].sort((a, b) => a.name.localeCompare(b.name, 'es')) };
+  return { ...s, items: s.items.filter((x) => !x.archived).sort((a, b) => a.name.localeCompare(b.name, 'es')) };
 };
 export const useSuppliers = () => useCollection<Supplier>('suppliers');
 export const usePurchases = (max = 100) => useCollection<Purchase>('purchases', ['receivedAt', 'desc'], max);
@@ -45,6 +49,56 @@ export async function createSupply(input: { name: string; kind: SupplyKind; unit
   };
   await setDoc(ref, s);
   return s;
+}
+
+// Dónde se usa un insumo: decide si se puede eliminar o cambiar de unidad.
+export interface SupplyUsage { lots: number; stock: number; processes: string[]; orders: string[]; openOrders: string[] }
+export async function supplyUsage(s: Supply): Promise<SupplyUsage> {
+  const [lots, processes, orders] = await Promise.all([
+    getDocs(query(collection(db, 'supplyLots'), where('supplyId', '==', s.id))),
+    getDocs(collection(db, 'processes')),
+    getDocs(collection(db, 'purchaseOrders')),
+  ]);
+  const withSupply = orders.docs.map((d) => d.data() as PurchaseOrder).filter((o) => o.items?.some((i) => i.supplyId === s.id));
+  return {
+    lots: lots.size,
+    stock: lots.docs.reduce((n, d) => n + remaining({ ...(d.data() as SupplyLot), id: d.id }, s.unit), 0),
+    processes: processes.docs.filter((d) => (d.get('inputs') ?? []).some((i: { supplyId: string }) => i.supplyId === s.id)).map((d) => String(d.get('name'))),
+    orders: withSupply.map((o) => o.number),
+    openOrders: withSupply.filter(isOpenOrder).map((o) => o.number),
+  };
+}
+
+// Motivo por el que no se puede eliminar, o null si se puede.
+export function archiveBlocker(u: SupplyUsage, unit: SupplyUnit): string | null {
+  if (u.stock > 0) return `Todavía tiene saldo (${fmtSupplyQty(u.stock, unit)}).`;
+  if (u.processes.length) return `Lo usa${u.processes.length > 1 ? 'n los procesos' : ' el proceso'} ${u.processes.join(', ')}. Quítelo de la receta primero.`;
+  if (u.openOrders.length) return `Está en la${u.openOrders.length > 1 ? 's compras' : ' compra'} por recibir ${u.openOrders.join(', ')}.`;
+  return null;
+}
+// La unidad solo se cambia si el insumo nunca se ha usado.
+export const unitLocked = (u: SupplyUsage) => u.lots > 0 || u.processes.length > 0 || u.orders.length > 0;
+
+export async function updateSupply(s: Supply, patch: { name: string; kind: SupplyKind; unit: SupplyUnit }, others: Supply[]) {
+  const name = patch.name.trim();
+  if (!name) throw new Error('Indique el nombre.');
+  if (others.some((o) => o.id !== s.id && o.name.trim().toLowerCase() === name.toLowerCase())) throw new Error('Ya existe un insumo con ese nombre.');
+  if (patch.unit !== s.unit && unitLocked(await supplyUsage(s))) throw new Error('La unidad ya no se puede cambiar: el insumo tiene recepciones, compras o procesos.');
+  await updateDoc(doc(db, 'supplies', s.id), { name, kind: patch.kind, unit: patch.unit, updatedAt: Date.now() });
+}
+
+export async function archiveSupply(s: Supply, by: string) {
+  const blocker = archiveBlocker(await supplyUsage(s), s.unit);
+  if (blocker) throw new Error(blocker);
+  const now = Date.now();
+  await updateDoc(doc(db, 'supplies', s.id), { archived: true, archivedAt: now, archivedBy: by, updatedAt: now });
+}
+
+// Anula una recepción cuyos lotes no se han usado (servidor, con PIN).
+export async function cancelPurchase(purchaseId: string, reason: string) {
+  if (!reason.trim()) throw new Error('Indique el motivo.');
+  const call = httpsCallable<Record<string, unknown>, { ok: true }>(functions, 'purchaseCancel', { timeout: 60000 });
+  return withPin('Anular recepción', async (pin) => (await call({ purchaseId, reason: reason.trim(), pin })).data);
 }
 
 export async function addSupplyCode(supplyId: string, code: string) {

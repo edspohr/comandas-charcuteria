@@ -14,6 +14,7 @@ import { readLabelPhoto, readPurchaseDocument } from '@/domain/parse/purchase';
 import {
   DOC_KIND_LABEL, DTE_OF, docKindFromDte, kgDiff, purchaseId, suggestSupply, summarize,
   type DocKind, type DocLine, type Purchase, type ReceivedBox, type Supply, type SupplyKind, type SupplyUnit,
+  SUPPLY_UNITS, SUPPLY_UNIT_LABEL, SUPPLY_UNIT_SHORT, fmtSupplyQty, qtyIn,
   applyReception, isOpenOrder, ORDER_STATUS_LABEL, orderProgress, RECEIVED_TOLERANCE, type PurchaseOrder, type PurchaseSupplyRow,
 } from '@/domain/purchases';
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft';
@@ -118,7 +119,7 @@ export default function Recibir({ me, supplies, orders, startOrderId, onStarted 
           <p className="text-lg font-semibold text-emerald-800">Compra registrada</p>
           <p className="text-sm text-charcoal-700">{DOC_KIND_LABEL[saved.docKind]} {saved.folio} · {saved.supplierName}</p>
           <ul className="text-sm">
-            {saved.summary.map((r) => <li key={r.supplyId}><span className="font-semibold">{r.unit === 'kg' ? kg(r.kg) : `${r.units} un.`}</span> {r.name} <span className="text-charcoal-300 text-xs">· {r.boxes} caja{r.boxes === 1 ? '' : 's'}</span></li>)}
+            {saved.summary.map((r) => <li key={r.supplyId}><span className="font-semibold">{fmtSupplyQty(qtyIn(r, r.unit), r.unit)}</span> {r.name} <span className="text-charcoal-300 text-xs">· {r.boxes} caja{r.boxes === 1 ? '' : 's'}</span></li>)}
           </ul>
           {saved.documents?.length ? <p className="text-xs text-charcoal-500">Documento guardado ({saved.documents.length} archivo{saved.documents.length === 1 ? '' : 's'}): se ve en la pestaña Compras.</p> : null}
           {saved.againstGuide && <p className="text-xs text-charcoal-500">Factura de mercadería recibida con guía: no sumó stock.</p>}
@@ -375,7 +376,7 @@ function BoxesStep({ d, patch, supplies, me, setError }: { d: Draft; patch: (p: 
     addBoxes([{
       key: uid8(), supplyId: known?.id ?? '', kg: l.netKg, lot: l.lot, expiry: l.expiry, prodDate: l.prodDate ?? l.packDate,
       code: l.code, serial: l.serial, source: l.kind === 'otro' ? 'ean' : l.kind, raw: hit.text, weightAssumed: l.weightAssumed,
-      units: known?.unit === 'unidad' ? l.count ?? 1 : undefined,
+      units: known?.unit === 'unidad' ? l.count ?? 1 : undefined, // metros: se escriben a mano
     }]);
     return true;
   }
@@ -410,7 +411,7 @@ function BoxesStep({ d, patch, supplies, me, setError }: { d: Draft; patch: (p: 
     }
     return { assigned: [...assigned.entries()], pending: [...pending.entries()] };
   }, [d.boxes]);
-  const missingKg = d.boxes.filter((b) => b.supplyId && byId.get(b.supplyId)?.unit !== 'unidad' && !(b.kg && b.kg > 0)).length;
+  const missingKg = d.boxes.filter((b) => { const u = b.supplyId ? byId.get(b.supplyId)?.unit : undefined; return u && !(qtyIn(b, u) > 0); }).length;
   const totalKg = d.boxes.reduce((a, b) => a + (b.kg ?? 0), 0);
 
   async function assign(s: Supply) {
@@ -456,13 +457,13 @@ function BoxesStep({ d, patch, supplies, me, setError }: { d: Draft; patch: (p: 
           <div key={sid} className="card p-3">
             <div className="flex items-baseline justify-between gap-2">
               <p className="font-semibold text-charcoal-900 text-sm">{s?.name ?? sid}</p>
-              <p className="text-xs text-charcoal-500">{bs.length} caja{bs.length === 1 ? '' : 's'} · {s?.unit === 'unidad' ? `${bs.reduce((a, b) => a + (b.units ?? 0), 0)} un.` : kg(Math.round(bs.reduce((a, b) => a + (b.kg ?? 0), 0) * 1000) / 1000)}</p>
+              <p className="text-xs text-charcoal-500">{bs.length} caja{bs.length === 1 ? '' : 's'} · {fmtSupplyQty(Math.round(bs.reduce((a, b) => a + qtyIn(b, s?.unit ?? 'kg'), 0) * 1000) / 1000, s?.unit ?? 'kg')}</p>
             </div>
             <ul className="mt-2 divide-y divide-charcoal-100">
               {bs.map((b) => (
                 <li key={b.key} className="py-1.5 flex items-center gap-2 text-xs">
-                  {s?.unit === 'unidad'
-                    ? <NumField className="field h-8 w-20 text-sm" value={b.units} onValue={(v) => setBox(b.key, { units: v })} label="Unidades" />
+                  {s && s.unit !== 'kg'
+                    ? <NumField className={`field h-8 w-20 text-sm ${!(b.units && b.units > 0) ? 'border-red-400' : ''}`} value={b.units} placeholder={SUPPLY_UNIT_SHORT[s.unit]} onValue={(v) => setBox(b.key, { units: s.unit === 'unidad' && v != null ? Math.round(v) : v })} label={s.unit === 'metro' ? 'Metros' : 'Unidades'} />
                     : <NumField className={`field h-8 w-24 text-sm ${!(b.kg && b.kg > 0) ? 'border-red-400' : ''}`} value={b.kg} placeholder="kg" onValue={(v) => setBox(b.key, { kg: v, weightAssumed: false })} label="Kilos" />}
                   <span className="min-w-0 flex-1 text-charcoal-500 truncate">
                     {b.lot ? `Lote ${b.lot}` : 'Sin lote'}{b.expiry ? ` · vence ${b.expiry}` : ''} · {b.source}
@@ -479,7 +480,7 @@ function BoxesStep({ d, patch, supplies, me, setError }: { d: Draft; patch: (p: 
       <div className="flex gap-2">
         <Button variant="secondary" onClick={() => patch({ step: 'doc' })}>Atrás</Button>
         <Button size="lg" className="flex-1" disabled={d.boxes.length === 0 || groups.pending.length > 0 || missingKg > 0} onClick={() => patch({ step: 'cuadre' })}>
-          {groups.pending.length > 0 ? 'Asigne los insumos' : missingKg > 0 ? `Falta el peso de ${missingKg}` : 'Seguir a confirmar'}
+          {groups.pending.length > 0 ? 'Asigne los insumos' : missingKg > 0 ? `Falta la cantidad de ${missingKg}` : 'Seguir a confirmar'}
         </Button>
       </div>
 
@@ -530,7 +531,7 @@ function SupplyPicker({ supplies, lines, hint, code, me, onPick, onClose, setErr
         <input className="field mt-2" placeholder="Nombre (p. ej. Pulpa de cerdo)" value={name} onChange={(e) => setName(e.target.value)} />
         <div className="grid grid-cols-2 gap-2 mt-2">
           <select className="field" value={kind} onChange={(e) => setKind(e.target.value as SupplyKind)}><option value="carne">Carne</option><option value="otro">Otro insumo</option></select>
-          <select className="field" value={unit} onChange={(e) => setUnit(e.target.value as SupplyUnit)}><option value="kg">Por kg</option><option value="unidad">Por unidad</option></select>
+          <select className="field" value={unit} onChange={(e) => setUnit(e.target.value as SupplyUnit)}>{SUPPLY_UNITS.map((u) => <option key={u} value={u}>{SUPPLY_UNIT_LABEL[u]}</option>)}</select>
         </div>
         <div className={SHEET_ACTIONS}>
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
@@ -558,7 +559,7 @@ function ManualBox({ supplies, lines, me, onAdd, onClose, setError }: { supplies
         <button className="field mt-3 text-left" onClick={() => setPicking(true)}>{supply ? supply.name : 'Elegir insumo…'}</button>
         <div className="grid grid-cols-2 gap-2 mt-2">
           <label className="text-xs text-charcoal-500">Cajas<input className="field mt-1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></label>
-          <label className="text-xs text-charcoal-500">{supply?.unit === 'unidad' ? 'Unidades por caja' : 'Kg por caja'}<input className="field mt-1" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} /></label>
+          <label className="text-xs text-charcoal-500">{supply?.unit === 'unidad' ? 'Unidades por caja' : supply?.unit === 'metro' ? 'Metros por caja' : 'Kg por caja'}<input className="field mt-1" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} /></label>
           <label className="text-xs text-charcoal-500">Lote<input className="field mt-1" value={lot} onChange={(e) => setLot(e.target.value)} /></label>
           <label className="text-xs text-charcoal-500">Vence<input className="field mt-1" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} /></label>
         </div>
@@ -566,7 +567,7 @@ function ManualBox({ supplies, lines, me, onAdd, onClose, setError }: { supplies
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button className="flex-1" disabled={!supply || !w} onClick={() => onAdd(Array.from({ length: n }, () => ({
             key: uid8(), supplyId: supply!.id, source: 'manual' as const, lot: lot || undefined, expiry: expiry || undefined,
-            ...(supply!.unit === 'unidad' ? { units: w } : { kg: w }),
+            ...(supply!.unit === 'kg' ? { kg: w } : { units: supply!.unit === 'unidad' ? Math.round(w!) : w }),
           })))}>Agregar {n} caja{n === 1 ? '' : 's'}</Button>
         </div>
       </div>
@@ -654,7 +655,7 @@ function ReconcileStep({ d, order, patch, supplies, me, setError, files, onSaved
               return (
                 <tr key={r.supplyId}>
                   <td className="p-2">{r.name}<span className="block text-[11px] text-charcoal-300">{r.boxes} caja{r.boxes === 1 ? '' : 's'}</span></td>
-                  <td className="p-2 text-right whitespace-nowrap">{r.unit === 'unidad' ? `${r.units} un.` : kg(r.kg)}</td>
+                  <td className="p-2 text-right whitespace-nowrap">{fmtSupplyQty(qtyIn(r, r.unit), r.unit)}</td>
                   {withDoc && <><td className="p-2 text-right whitespace-nowrap">{kg(r.docKg)}</td>
                   <td className="p-2 text-right whitespace-nowrap">{diff ? <Pill tone={diff.ok ? 'ok' : 'bad'}>{diff.diff > 0 ? '+' : ''}{diff.diff.toLocaleString('es-CL')}</Pill> : '—'}</td>
                   <td className="p-2 text-right whitespace-nowrap">{r.costPerKg ? formatCLP(r.costPerKg) : '—'}</td></>}
@@ -679,7 +680,7 @@ function ReconcileStep({ d, order, patch, supplies, me, setError, files, onSaved
 
 // ---------- Compra por recibir (Fase 4) ----------
 
-const qtyOf = (n: number, unit: 'kg' | 'unidad') => (unit === 'unidad' ? `${n.toLocaleString('es-CL')} un.` : kg(n));
+const qtyOf = fmtSupplyQty;
 
 function OrderBanner({ order, openOrders, canChange, onChange }: { order: PurchaseOrder | null; openOrders: PurchaseOrder[]; canChange: boolean; onChange: (id: string | undefined) => void }) {
   if (!order && (!canChange || openOrders.length === 0)) return null;
@@ -710,7 +711,7 @@ function OrderBanner({ order, openOrders, canChange, onChange }: { order: Purcha
 function OrderReconcile({ order, summary }: { order: PurchaseOrder; summary: PurchaseSupplyRow[] }) {
   const after = applyReception(order, summary);
   const rows = orderProgress(order);
-  const now = new Map(summary.map((r) => [r.supplyId, r.unit === 'unidad' ? r.units : r.kg]));
+  const now = new Map(summary.map((r) => [r.supplyId, qtyIn(r, r.unit)]));
   const extra = summary.filter((r) => !order.items.some((i) => i.supplyId === r.supplyId));
   return (
     <div className="card p-4 space-y-2">

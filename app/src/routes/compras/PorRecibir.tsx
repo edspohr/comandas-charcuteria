@@ -4,7 +4,7 @@ import ErrorBanner from '@/components/ui/ErrorBanner';
 import { Pill } from '@/components/ui/DataTable';
 import { ModalShell } from '@/components/ui/Sheet';
 import { closePurchaseOrder, createPurchaseOrder, createSupply, updatePurchaseOrder, usePurchaseOrders, useSuppliers, type NewPurchaseOrder } from '@/data/purchases';
-import { isOpenOrder, ORDER_STATUS_LABEL, orderProgress, orderTotal, type PurchaseOrder, type PurchaseOrderItem, type Supply, type SupplyKind, type SupplyUnit } from '@/domain/purchases';
+import { SUPPLY_UNITS, SUPPLY_UNIT_SHORT, fmtSupplyQty, isOpenOrder, ORDER_STATUS_LABEL, orderProgress, orderTotal, type PurchaseOrder, type PurchaseOrderItem, type Supply, type SupplyKind, type SupplyUnit } from '@/domain/purchases';
 import { describeFirestoreError } from '@/lib/errors';
 import { addDaysIso, formatDateShort, todayInSantiago } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
@@ -13,7 +13,7 @@ import { formatCLP } from '@/lib/pricing';
 // fábrica recibe contra cada compra. Avance por insumo; parcial hasta
 // completarse o hasta que administración la cierre con la diferencia.
 
-const qtyText = (n: number, unit: SupplyUnit) => (unit === 'unidad' ? `${n.toLocaleString('es-CL')} un.` : `${n.toLocaleString('es-CL', { maximumFractionDigits: 1 })} kg`);
+const qtyText = (n: number, unit: SupplyUnit) => fmtSupplyQty(n, unit);
 const TONE: Record<PurchaseOrder['status'], 'ok' | 'warn' | 'bad' | 'muted' | 'info'> = { por_recibir: 'info', parcial: 'warn', recibida: 'ok', cerrada: 'muted', anulada: 'bad' };
 
 export default function PorRecibir({ me, supplies, canOrder, canReceive, onReceive }: {
@@ -144,10 +144,10 @@ function OrderForm({ me, supplies, po, onClose }: { me: { uid: string; name: str
           {rows.map((r, i) => (
             <div key={r.supplyId} className="p-3 flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-charcoal-900 flex-1 min-w-[8rem]">{r.supplyName}</span>
-              <input type="number" inputMode="decimal" min={0} step={r.unit === 'kg' ? 0.1 : 1} value={r.qty || ''} placeholder={r.unit === 'kg' ? 'kg' : 'unidades'}
+              <input type="number" inputMode="decimal" min={0} step={r.unit === 'unidad' ? 1 : 0.1} value={r.qty || ''} placeholder={r.unit === 'kg' ? 'kg' : r.unit === 'metro' ? 'metros' : 'unidades'}
                 onChange={(e) => setRows((rs) => rs.map((x, k) => (k === i ? { ...x, qty: dec(e.target.value) } : x)))} aria-label={`Cantidad de ${r.supplyName}`} className="field h-9 w-24 text-sm text-right" />
-              <span className="text-xs text-charcoal-400 w-6">{r.unit === 'kg' ? 'kg' : 'un.'}</span>
-              <input inputMode="numeric" value={r.priceCLP ? r.priceCLP.toLocaleString('es-CL') : ''} placeholder={`$ por ${r.unit === 'kg' ? 'kg' : 'un.'}`}
+              <span className="text-xs text-charcoal-400 w-6">{SUPPLY_UNIT_SHORT[r.unit]}</span>
+              <input inputMode="numeric" value={r.priceCLP ? r.priceCLP.toLocaleString('es-CL') : ''} placeholder={`$ por ${SUPPLY_UNIT_SHORT[r.unit]}`}
                 onChange={(e) => setRows((rs) => rs.map((x, k) => (k === i ? { ...x, priceCLP: num(e.target.value) || undefined } : x)))} aria-label={`Precio de ${r.supplyName}`} className="field h-9 w-28 text-sm text-right" />
               {!locked.has(r.supplyId) && <button type="button" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} className="text-xs underline text-red-700">Quitar</button>}
             </div>
@@ -166,7 +166,7 @@ function OrderForm({ me, supplies, po, onClose }: { me: { uid: string; name: str
           <div className="card p-3 flex flex-wrap gap-2 items-center">
             <input autoFocus value={newSupply.name} onChange={(e) => setNewSupply({ ...newSupply, name: e.target.value })} placeholder="Nombre del insumo (ej. Pierna de cerdo sin hueso)" className="field h-9 text-sm flex-1 min-w-[12rem]" />
             <select value={newSupply.kind} onChange={(e) => setNewSupply({ ...newSupply, kind: e.target.value as SupplyKind })} className="field h-9 text-sm"><option value="carne">Carne</option><option value="otro">Otro</option></select>
-            <select value={newSupply.unit} onChange={(e) => setNewSupply({ ...newSupply, unit: e.target.value as SupplyUnit })} className="field h-9 text-sm"><option value="kg">kg</option><option value="unidad">unidades</option></select>
+            <select value={newSupply.unit} onChange={(e) => setNewSupply({ ...newSupply, unit: e.target.value as SupplyUnit })} className="field h-9 text-sm">{SUPPLY_UNITS.map((u) => <option key={u} value={u}>{u === 'kg' ? 'kg' : u === 'metro' ? 'metros' : 'unidades'}</option>)}</select>
             <Button size="sm" onClick={createAndAdd} disabled={busy || !newSupply.name.trim()}>Crear y agregar</Button>
             <button type="button" onClick={() => setNewSupply(null)} className="text-xs underline text-charcoal-500">Cancelar</button>
           </div>

@@ -1,7 +1,17 @@
 // Modelo puro compartido por servidor, interfaz y pruebas. Costos netos de insumos.
+// Unidad de un insumo. Los metros (tripas, desde el 17-12) se guardan, igual
+// que las unidades, en units / consumedUnits; solo las unidades son enteras.
+export type SupplyUnit = 'kg' | 'unidad' | 'metro';
+export const SUPPLY_UNITS: readonly SupplyUnit[] = ['kg', 'unidad', 'metro'];
+export const SUPPLY_UNIT_LABEL: Record<SupplyUnit, string> = { kg: 'Por kg', unidad: 'Por unidad', metro: 'Por metro' };
+export const SUPPLY_UNIT_SHORT: Record<SupplyUnit, string> = { kg: 'kg', unidad: 'un.', metro: 'm' };
+export const isSupplyUnit = (u: unknown): u is SupplyUnit => typeof u === 'string' && (SUPPLY_UNITS as readonly string[]).includes(u);
+/** Cantidad de un lote, caja o fila en la medida del insumo (kg o el campo units). */
+export const qtyIn = (r: { kg?: number; units?: number }, unit: SupplyUnit) => (unit === 'kg' ? r.kg ?? 0 : r.units ?? 0) || 0;
+export const fmtSupplyQty = (n: number, unit: SupplyUnit) => `${n.toLocaleString('es-CL', { maximumFractionDigits: unit === 'unidad' ? 0 : unit === 'kg' ? 3 : 2 })} ${SUPPLY_UNIT_SHORT[unit]}`;
 export interface Ingredient { supplyId: string; qty: number }
 export interface LotBalance { id: string; supplyId: string; supplyName: string; kg: number; units: number; consumedKg?: number; consumedUnits?: number; receivedAt: number; expiry?: string; costPerKg?: number; purchaseId?: string }
-export interface Consumption { lotId: string; supplyId: string; supplyName: string; unit: 'kg' | 'unidad'; qty: number; costCLP: number | null; purchaseId?: string }
+export interface Consumption { lotId: string; supplyId: string; supplyName: string; unit: SupplyUnit; qty: number; costCLP: number | null; purchaseId?: string }
 export interface ProducedLine { productId: string; formatId: string; productName: string; formatLabel: string; unit: 'kg' | 'g' | 'unidad'; qty: number; outputKg: number }
 export interface ProductionBatch {
   id: string; process: string; status: 'en_proceso' | 'terminada' | 'anulada';
@@ -27,7 +37,7 @@ export interface ProcessDef {
   createdAt: number; createdBy: string; updatedAt: number; updatedBy: string;
 }
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
-export function validateProcess(p: Pick<ProcessDef, 'name' | 'refLabel' | 'inputs' | 'outputs' | 'expectedYieldPct' | 'note'>, units: Map<string, 'kg' | 'unidad'>): string | null {
+export function validateProcess(p: Pick<ProcessDef, 'name' | 'refLabel' | 'inputs' | 'outputs' | 'expectedYieldPct' | 'note'>, units: Map<string, SupplyUnit>): string | null {
   if (!p.name.trim() || p.name.trim().length > 80) return 'Indique el nombre del proceso (hasta 80 caracteres).';
   if (p.refLabel.length > 120 || p.note.length > 500) return 'La tanda o la nota son demasiado largas.';
   if (!p.inputs.length || p.inputs.length > 40) return 'La receta debe tener entre 1 y 40 insumos.';
@@ -44,7 +54,7 @@ export function validateProcess(p: Pick<ProcessDef, 'name' | 'refLabel' | 'input
   return null;
 }
 // Cantidades sugeridas para N tandas; las unidades se redondean hacia arriba.
-export function scaleInputs(def: Pick<ProcessDef, 'inputs'>, factor: number, units: Map<string, 'kg' | 'unidad'>): Record<string, number> {
+export function scaleInputs(def: Pick<ProcessDef, 'inputs'>, factor: number, units: Map<string, SupplyUnit>): Record<string, number> {
   const out: Record<string, number> = {};
   if (!Number.isFinite(factor) || factor <= 0) return out;
   for (const i of def.inputs) out[i.supplyId] = units.get(i.supplyId) === 'unidad' ? Math.ceil(i.qty * factor - 1e-9) : round3(i.qty * factor);
@@ -75,10 +85,10 @@ export function processSummary(batches: ProductionBatch[], defs: Array<Pick<Proc
     return { ...r, inputKg: round3(r.inputKg), outputKg: round3(r.outputKg), costedOutputKg: round3(r.costedOutputKg), yieldPct, deviationPts: yieldPct != null && r.expectedYieldPct != null ? yieldPct - r.expectedYieldPct : null, costPerKg: r.costedOutputKg > 0 ? cost / r.costedOutputKg : null };
   }).sort((a, b) => Number(b.catalogued) - Number(a.catalogued) || b.outputKg - a.outputKg);
 }
-export function remaining(lot: LotBalance, unit: 'kg' | 'unidad'): number {
+export function remaining(lot: LotBalance, unit: SupplyUnit): number {
   return Math.max(0, Math.round(((unit === 'kg' ? lot.kg - (lot.consumedKg ?? 0) : lot.units - (lot.consumedUnits ?? 0))) * 1000) / 1000);
 }
-export function allocateIngredients(inputs: Ingredient[], lots: LotBalance[], units: Map<string, 'kg' | 'unidad'>, today: string): Consumption[] {
+export function allocateIngredients(inputs: Ingredient[], lots: LotBalance[], units: Map<string, SupplyUnit>, today: string): Consumption[] {
   if (!inputs.length || inputs.length > 40) throw new Error('Seleccione entre 1 y 40 insumos.');
   const result: Consumption[] = [];
   const seen = new Set<string>();

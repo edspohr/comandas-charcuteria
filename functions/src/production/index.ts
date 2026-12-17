@@ -6,6 +6,7 @@ import { requireRole, loadSettings } from '../bsale/config';
 import { BSALE_TOKEN, apiFromSecret } from '../bsale/api';
 import { receiveProduction } from '../bsale/writes';
 import { syncStock } from '../bsale/sync';
+import { isSupplyUnit } from './model';
 import { startBatch, closeBatch, cancelBatch, validId, sendProductionEntry, loadDirect } from './service';
 const roles = ['produccion', 'admin', 'superAdmin'] as const;
 async function userName(uid: string) { return (await getFirestore().doc(`users/${uid}`).get()).get('displayName') ?? uid; }
@@ -63,8 +64,9 @@ export const supplyInitialStock = onCall({ region: REGION }, async req => {
     const ref = db.doc(`supplyLots/${id}`);
     const [prev, supply] = await Promise.all([tx.get(ref), tx.get(db.doc(`supplies/${supplyId}`))]);
     if (prev.exists) { if (prev.get('receivedBy') !== uid) throw new HttpsError('permission-denied', 'Identificador en uso.'); return; }
-    if (!supply.exists || !['kg', 'unidad'].includes(supply.get('unit')) || (supply.get('unit') === 'unidad' && !Number.isInteger(qty))) throw new HttpsError('invalid-argument', 'Revise el insumo y su unidad.');
-    tx.create(ref, { id, supplyId, supplyName: supply.get('name'), origin: 'inventario', kg: supply.get('unit') === 'kg' ? qty : 0, units: supply.get('unit') === 'unidad' ? qty : 0, boxes: 0, lot: String(req.data?.lot ?? '').slice(0, 100), expiry, ...(cost != null ? { costPerKg: cost } : {}), receivedAt: Date.now(), receivedBy: uid });
+    const unit = supply.get('unit');
+    if (!supply.exists || supply.get('archived') === true || !isSupplyUnit(unit) || (unit === 'unidad' && !Number.isInteger(qty))) throw new HttpsError('invalid-argument', 'Revise el insumo y su unidad.');
+    tx.create(ref, { id, supplyId, supplyName: supply.get('name'), origin: 'inventario', kg: unit === 'kg' ? qty : 0, units: unit === 'kg' ? 0 : qty, boxes: 0, lot: String(req.data?.lot ?? '').slice(0, 100), expiry, ...(cost != null ? { costPerKg: cost } : {}), receivedAt: Date.now(), receivedBy: uid });
   });
   return { ok: true };
 });

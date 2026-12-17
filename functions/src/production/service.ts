@@ -1,7 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { resolveFormat } from '../shared/formatKind';
-import { allocateIngredients, type Ingredient, type LotBalance, type ProducedLine, type ProductionBatch } from './model';
+import { allocateIngredients, isSupplyUnit, type SupplyUnit, type Ingredient, type LotBalance, type ProducedLine, type ProductionBatch } from './model';
 
 export const validId = (id: unknown): string => {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) throw new HttpsError('invalid-argument', 'Identificador inválido.');
@@ -28,13 +28,13 @@ export async function startBatch(db: Firestore, id: string, process: string, inp
       name = String(def.get('name')); expectedYieldPct = def.get('expectedYieldPct') ?? null;
     }
     if (!inputs.length || inputs.length > 40) throw new HttpsError('invalid-argument', 'Seleccione entre 1 y 40 insumos.');
-    const units = new Map<string, 'kg' | 'unidad'>();
+    const units = new Map<string, SupplyUnit>();
     const lots: LotBalance[] = [];
     for (const input of inputs) {
       if (!input || typeof input !== 'object') throw new HttpsError('invalid-argument', 'Insumo inválido.');
       validId(input.supplyId);
       const supply = await tx.get(db.doc(`supplies/${input.supplyId}`));
-      if (!supply.exists || !['kg', 'unidad'].includes(supply.get('unit'))) throw new HttpsError('invalid-argument', 'Insumo inexistente.');
+      if (!supply.exists || supply.get('archived') === true || !isSupplyUnit(supply.get('unit'))) throw new HttpsError('invalid-argument', 'Insumo inexistente.');
       units.set(input.supplyId, supply.get('unit'));
       const snap = await tx.get(db.collection('supplyLots').where('supplyId', '==', input.supplyId));
       lots.push(...snap.docs.map(d => ({ ...d.data(), id: d.id } as LotBalance)));

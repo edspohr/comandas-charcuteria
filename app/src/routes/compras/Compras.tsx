@@ -9,10 +9,10 @@ import BarcodeScanner, { LABEL_FORMATS, TIMBRE_FORMATS, readImage, type ScanHit 
 import { DOC_ACCEPT, pageImages } from '@/lib/docFiles';
 import { describeFirestoreError } from '@/lib/errors';
 import { useCurrentUser } from '@/data/auth';
-import { addPurchaseDocuments, createSupply, documentUrl, saveScanTest, usePurchaseOrders, usePurchases, purchaseExists, useScanTests, useSupplies, useSupplyLots } from '@/data/purchases';
+import { addPurchaseDocuments, archiveBlocker, archiveSupply, cancelPurchase, createSupply, documentUrl, supplyUsage, unitLocked, updateSupply, type SupplyUsage, saveScanTest, usePurchaseOrders, usePurchases, purchaseExists, useScanTests, useSupplies, useSupplyLots } from '@/data/purchases';
 import { parseLabel, visibleRaw } from '@/domain/gs1';
 import { parseTed } from '@/domain/ted';
-import { DOC_KIND_LABEL, type Purchase, type PurchaseDocument, type Supply, type SupplyLot } from '@/domain/purchases';
+import { DOC_KIND_LABEL, SUPPLY_UNITS, SUPPLY_UNIT_LABEL, fmtSupplyQty, type Purchase, type PurchaseDocument, type Supply, type SupplyKind, type SupplyLot, type SupplyUnit } from '@/domain/purchases';
 import { formatCLP } from '@/lib/pricing';
 import { addDaysIso, todayInSantiago } from '@/lib/format';
 import Recibir from './Recibir';
@@ -58,14 +58,14 @@ export default function Compras() {
       {error && <ErrorBanner message={error} />}
       {tab === 'porRecibir' && <PorRecibir me={me} supplies={supplies} canOrder={canOrder} canReceive={canReceive} onReceive={(po) => setParams((p) => { p.set('tab', 'recibir'); p.set('compra', po.id); return p; }, { replace: true })} />}
       {tab === 'recibir' && <Recibir me={me} supplies={supplies} orders={orders} startOrderId={startOrderId} onStarted={() => setParams((p) => { p.delete('compra'); return p; }, { replace: true })} />}
-      {tab === 'compras' && <PurchaseList uid={me.uid} canAdd={canReceive} />}
+      {tab === 'compras' && <PurchaseList uid={me.uid} canAdd={canReceive} canCancel={canReceive || canOrder} />}
       {tab === 'insumos' && <SupplyStock supplies={supplies} uid={me.uid} canCreate={canReceive || canOrder} canInventory={canOrder} />}
       {tab === 'laboratorio' && <Laboratorio uid={me.uid} />}
     </div>
   );
 }
 
-function PurchaseList({ uid, canAdd }: { uid: string; canAdd: boolean }) {
+function PurchaseList({ uid, canAdd, canCancel }: { uid: string; canAdd: boolean; canCancel: boolean }) {
   const { items, loading, error } = usePurchases(100);
   const [params] = useSearchParams();
   const wanted = params.get('recepcion');
@@ -78,33 +78,63 @@ function PurchaseList({ uid, canAdd }: { uid: string; canAdd: boolean }) {
   if (!visibleItems.length) return <p className="text-sm text-charcoal-300">Todavía no hay compras registradas.</p>;
   return (
     <ul className="space-y-2">
-      {visibleItems.map((p) => <PurchaseCard key={p.id} p={p} uid={uid} canAdd={canAdd} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} />)}
+      {visibleItems.map((p) => <PurchaseCard key={p.id} p={p} uid={uid} canAdd={canAdd} canCancel={canCancel} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} />)}
     </ul>
   );
 }
 
-function PurchaseCard({ p, uid, canAdd, open, onToggle }: { p: Purchase; uid: string; canAdd: boolean; open: boolean; onToggle: () => void }) {
-  const totalKg = p.summary.reduce((a, r) => a + r.kg, 0);
+function PurchaseCard({ p, uid, canAdd, canCancel, open, onToggle }: { p: Purchase; uid: string; canAdd: boolean; canCancel: boolean; open: boolean; onToggle: () => void }) {
+  // Kilos sumados; lo que va por unidad o por metro se muestra aparte.
+  const totalKg = p.summary.filter((r) => r.unit === 'kg').reduce((a, r) => a + r.kg, 0);
+  const other = p.summary.filter((r) => r.unit !== 'kg').map((r) => fmtSupplyQty(r.units, r.unit));
+  const qtyText = [...(totalKg > 0 || !other.length ? [kg(totalKg)] : []), ...other].join(' + ');
   const boxes = p.summary.reduce((a, r) => a + r.boxes, 0);
+  const off = !!p.cancelled;
   return (
-    <li className="card p-3">
+    <li className={`card p-3 ${off ? 'opacity-60' : ''}`}>
       <button className="w-full text-left" onClick={onToggle}>
-        <p className="text-sm"><span className="font-semibold text-charcoal-900">{p.supplierName}</span> · {DOC_KIND_LABEL[p.docKind]} <span className="font-mono">{p.folio}</span></p>
+        <p className="text-sm"><span className="font-semibold text-charcoal-900">{p.supplierName}</span> · {DOC_KIND_LABEL[p.docKind]} <span className="font-mono">{p.folio}</span>{off && <> <Pill tone="bad">Anulada</Pill></>}</p>
         <p className="text-xs text-charcoal-500">
-          {new Date(p.receivedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })} · {p.receivedByName} · {p.againstGuide ? 'cobra guía (sin stock)' : `${boxes} caja${boxes === 1 ? "" : "s"} · ${kg(totalKg)}`}
+          {new Date(p.receivedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })} · {p.receivedByName} · {p.againstGuide ? 'cobra guía (sin stock)' : `${boxes} caja${boxes === 1 ? "" : "s"} · ${qtyText}`}
           {p.totalCLP ? ` · ${formatCLP(p.totalCLP)}` : ''}
           {!p.documents?.length && <> · <span className="text-red-700">sin documento</span></>}
         </p>
       </button>
       {open && (
         <div className="mt-2 text-sm space-y-1">
-          {p.summary.map((r) => <p key={r.supplyId}>{r.name}: <b>{r.unit === 'unidad' ? `${r.units} un.` : kg(r.kg)}</b>{r.docKg != null ? ` (doc. ${kg(r.docKg)})` : ''}{r.costPerKg ? ` · ${formatCLP(r.costPerKg)}/kg` : ''}</p>)}
+          {p.cancelled && <p className="text-xs text-red-700">Anulada el {new Date(p.cancelled.at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })} por {p.cancelled.byName}: {p.cancelled.reason}. Sus lotes salieron del stock.</p>}
+          {p.summary.map((r) => <p key={r.supplyId}>{r.name}: <b>{fmtSupplyQty(r.unit === 'kg' ? r.kg : r.units, r.unit)}</b>{r.docKg != null ? ` (doc. ${kg(r.docKg)})` : ''}{r.costPerKg ? ` · ${formatCLP(r.costPerKg)}/kg` : ''}</p>)}
           <p className="text-xs text-charcoal-300">Lectura: {p.read.timbre ? 'timbre' : 'sin timbre'}{p.read.foto ? ' + foto' : ''}{p.durationSec != null ? ` · registrada en ${Math.max(1, Math.round(p.durationSec / 60))} min` : ''}</p>
           {p.note && <p className="text-xs text-charcoal-700">Nota: {p.note}</p>}
-          <PurchaseDocs p={p} uid={uid} canAdd={canAdd} />
+          <PurchaseDocs p={p} uid={uid} canAdd={canAdd && !off} />
+          {canCancel && !off && <CancelPurchase p={p} />}
         </div>
       )}
     </li>
+  );
+}
+
+// Anular una recepción mal hecha: solo si nada de lo recibido se usó.
+function CancelPurchase({ p }: { p: Purchase }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run() {
+    setBusy(true); setError(null);
+    try { await cancelPurchase(p.id, reason); setOpen(false); } catch (e) { setError(describeFirestoreError(e)); } finally { setBusy(false); }
+  }
+  if (!open) return <button className="mt-2 text-xs underline text-red-700" onClick={() => setOpen(true)}>Anular recepción</button>;
+  return (
+    <div className="mt-2 rounded-md border border-red-200 bg-red-50/50 p-2 space-y-2">
+      <p className="text-xs text-charcoal-700">Lo recibido sale del stock{p.orderId ? ' y la compra vuelve a quedar pendiente por lo que sumó esta recepción' : ''}. Solo se puede si nada se usó en elaboraciones. El mismo documento se puede volver a recibir.</p>
+      <input className="field h-9 text-sm" placeholder="Motivo (p. ej. «cantidades mal ingresadas»)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      {error && <p className="text-xs text-red-700">{error}</p>}
+      <div className="flex gap-2">
+        <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Volver</Button>
+        <Button size="sm" disabled={busy || !reason.trim()} onClick={() => void run()}>{busy ? 'Anulando…' : 'Anular con PIN'}</Button>
+      </div>
+    </div>
   );
 }
 
@@ -161,7 +191,7 @@ function SupplyStock({ supplies, uid, canCreate, canInventory }: { supplies: Sup
     return supplies.map((s) => {
       const ls = (by.get(s.id) ?? []).filter(l => remaining(l, s.unit) > 0).sort((a, b) => a.receivedAt - b.receivedAt);
       const expiries = ls.map((l) => l.expiry).filter(Boolean).sort() as string[];
-      return { s, lots: ls, kg: ls.reduce((a, l) => a + remaining(l, 'kg'), 0), units: ls.reduce((a, l) => a + remaining(l, 'unidad'), 0), boxes: ls.reduce((a, l) => a + l.boxes, 0), next: expiries[0] };
+      return { s, lots: ls, qty: ls.reduce((a, l) => a + remaining(l, s.unit), 0), boxes: ls.reduce((a, l) => a + l.boxes, 0), next: expiries[0] };
     });
   }, [lots, supplies]);
   if (loading) return <p className="text-sm text-charcoal-300">Cargando…</p>;
@@ -173,11 +203,11 @@ function SupplyStock({ supplies, uid, canCreate, canInventory }: { supplies: Sup
       {!supplies.length && <p className="text-sm text-charcoal-300">Los insumos se crean aquí o al recibir una compra.</p>}
       {supplies.length > 0 && <p className="text-xs text-charcoal-500">Saldo = recepciones e inventario inicial menos insumos utilizados en elaboraciones. Los lotes agotados no aparecen.</p>}
       <ul className="space-y-2">
-        {rows.map(({ s, lots: ls, kg: k, units, boxes, next }) => (
+        {rows.map(({ s, lots: ls, qty, boxes, next }) => (
           <li key={s.id} className="card p-3">
             <button className="w-full text-left flex items-baseline justify-between gap-2" onClick={() => setOpen(open === s.id ? null : s.id)}>
               <span className="text-sm font-semibold text-charcoal-900">{s.name} <span className="text-xs font-normal text-charcoal-300">· {s.kind}</span></span>
-              <span className="text-sm whitespace-nowrap">{s.unit === 'unidad' ? `${units} un.` : kg(k)}</span>
+              <span className="text-sm whitespace-nowrap">{fmtSupplyQty(qty, s.unit)}</span>
             </button>
             <p className="text-xs text-charcoal-500">
               {ls.length} lote{ls.length === 1 ? '' : 's'} · {boxes} caja{boxes === 1 ? '' : 's'} · {s.codes.length} código{s.codes.length === 1 ? '' : 's'}
@@ -187,10 +217,11 @@ function SupplyStock({ supplies, uid, canCreate, canInventory }: { supplies: Sup
               <ul className="mt-2 divide-y divide-charcoal-100 text-xs">
                 {ls.map((l) => (
                   <li key={l.id} className="py-1.5">
-                    <b>{s.unit === 'unidad' ? `${remaining(l, 'unidad')} un.` : kg(remaining(l, 'kg'))}</b> · {l.lot ? `lote ${l.lot}` : 'sin lote'}{l.expiry ? ` · vence ${l.expiry}` : ''} · {l.supplierName ?? l.origin} · {new Date(l.receivedAt).toLocaleDateString('es-CL')}{l.costPerKg ? ` · ${formatCLP(l.costPerKg)}/kg` : ''}
+                    <b>{fmtSupplyQty(remaining(l, s.unit), s.unit)}</b> · {l.lot ? `lote ${l.lot}` : 'sin lote'}{l.expiry ? ` · vence ${l.expiry}` : ''} · {l.supplierName ?? l.origin} · {new Date(l.receivedAt).toLocaleDateString('es-CL')}{l.costPerKg ? ` · ${formatCLP(l.costPerKg)}/kg` : ''}
                   </li>
                 ))}
                 {s.codes.length > 0 && <li className="py-1.5 text-charcoal-300 font-mono break-all">Códigos: {s.codes.join(' · ')}</li>}
+                {canCreate && <li className="py-1.5"><EditSupply s={s} uid={uid} others={supplies} /></li>}
               </ul>
             )}
           </li>
@@ -205,7 +236,7 @@ function NewSupply({ uid, existing }: { uid: string; existing: Supply[] }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'carne' | 'otro'>('carne');
-  const [unit, setUnit] = useState<'kg' | 'unidad'>('kg');
+  const [unit, setUnit] = useState<SupplyUnit>('kg');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dup = existing.some((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase());
@@ -219,7 +250,7 @@ function NewSupply({ uid, existing }: { uid: string; existing: Supply[] }) {
       <input className="field" placeholder="Nombre (p. ej. Tripa natural de cerdo)" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
       <div className="grid grid-cols-2 gap-2">
         <select className="field" value={kind} onChange={(e) => setKind(e.target.value as 'carne' | 'otro')}><option value="carne">Carne</option><option value="otro">Otro insumo</option></select>
-        <select className="field" value={unit} onChange={(e) => setUnit(e.target.value as 'kg' | 'unidad')}><option value="kg">Por kg</option><option value="unidad">Por unidad</option></select>
+        <UnitSelect value={unit} onChange={setUnit} />
       </div>
       {dup && <p className="text-xs text-brass-700">Ya existe un insumo con ese nombre.</p>}
       {error && <p className="text-xs text-red-700">{error}</p>}
@@ -227,6 +258,65 @@ function NewSupply({ uid, existing }: { uid: string; existing: Supply[] }) {
         <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button>
         <Button size="sm" disabled={busy || !name.trim() || dup} onClick={save}>{busy ? 'Guardando…' : 'Crear insumo'}</Button>
       </div>
+    </div>
+  );
+}
+
+export function UnitSelect({ value, onChange, disabled }: { value: SupplyUnit; onChange: (u: SupplyUnit) => void; disabled?: boolean }) {
+  return <select className="field" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as SupplyUnit)}>{SUPPLY_UNITS.map((u) => <option key={u} value={u}>{SUPPLY_UNIT_LABEL[u]}</option>)}</select>;
+}
+
+// Corregir o eliminar un insumo (17-12). Eliminar es borrado suave y solo sin
+// saldo, sin procesos y sin compras por recibir; la unidad solo cambia si el
+// insumo nunca se usó.
+function EditSupply({ s, uid, others }: { s: Supply; uid: string; others: Supply[] }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(s.name);
+  const [kind, setKind] = useState<SupplyKind>(s.kind);
+  const [unit, setUnit] = useState<SupplyUnit>(s.unit);
+  const [usage, setUsage] = useState<SupplyUsage | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true; setUsage(null);
+    supplyUsage(s).then((u) => { if (alive) setUsage(u); }).catch((e) => { if (alive) setError(describeFirestoreError(e)); });
+    return () => { alive = false; };
+  }, [open, s]);
+  async function run(fn: () => Promise<void>) {
+    setBusy(true); setError(null);
+    try { await fn(); setOpen(false); setConfirm(false); } catch (e) { setError(e instanceof Error && !('code' in e) ? e.message : describeFirestoreError(e)); } finally { setBusy(false); }
+  }
+  if (!open) return <button className="text-xs underline text-charcoal-500" onClick={() => { setName(s.name); setKind(s.kind); setUnit(s.unit); setOpen(true); }}>Editar o eliminar</button>;
+  const blocker = usage ? archiveBlocker(usage, s.unit) : null;
+  const locked = !usage || unitLocked(usage);
+  const changed = name.trim() !== s.name || kind !== s.kind || unit !== s.unit;
+  return (
+    <div className="space-y-2 pt-1">
+      <input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Nombre del insumo" />
+      <div className="grid grid-cols-2 gap-2">
+        <select className="field" value={kind} onChange={(e) => setKind(e.target.value as SupplyKind)}><option value="carne">Carne</option><option value="otro">Otro insumo</option></select>
+        <UnitSelect value={unit} onChange={setUnit} disabled={locked} />
+      </div>
+      {usage && locked && <p className="text-charcoal-500">La unidad no se puede cambiar porque el insumo ya tiene recepciones, compras o procesos.</p>}
+      {!usage && !error && <p className="text-charcoal-300">Revisando dónde se usa…</p>}
+      {error && <p className="text-red-700">{error}</p>}
+      <div className="flex gap-2 flex-wrap">
+        <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button>
+        <Button size="sm" disabled={busy || !changed || !name.trim()} onClick={() => void run(() => updateSupply(s, { name, kind, unit }, others))}>Guardar cambios</Button>
+        {!confirm && <Button size="sm" variant="ghost" disabled={busy || !usage || !!blocker} onClick={() => setConfirm(true)}>Eliminar</Button>}
+      </div>
+      {usage && blocker && <p className="text-charcoal-500">No se puede eliminar: {blocker}</p>}
+      {confirm && (
+        <div className="rounded-md border border-red-200 bg-red-50/50 p-2 space-y-2">
+          <p>¿Eliminar «{s.name}»? Deja de aparecer en las listas; las recepciones y elaboraciones pasadas conservan su nombre.</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setConfirm(false)}>No</Button>
+            <Button size="sm" disabled={busy} onClick={() => void run(() => archiveSupply(s, uid))}>{busy ? 'Eliminando…' : 'Sí, eliminar'}</Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

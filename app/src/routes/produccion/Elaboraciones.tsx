@@ -5,6 +5,7 @@ import { useState } from 'react';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import { useSupplies, useSupplyLots } from '@/data/purchases';
+import { fmtSupplyQty } from '@/domain/purchases';
 import { useProducts } from '@/data/products';
 import { batchCall, batchMetrics, remaining, useProductionBatches, type ProductionBatch } from '@/data/productionBatches';
 import { formatCLP } from '@/lib/pricing';
@@ -87,7 +88,7 @@ export default function Elaboraciones({ canWrite, canManage, supervisor, uid }: 
       {def && <p className="text-xs text-charcoal-500">{def.refLabel ? `Una tanda: ${def.refLabel}. ` : ''}Cantidades propuestas según la receta; corríjalas si usó otras.{def.expectedYieldPct != null ? ` Rendimiento esperado: ${def.expectedYieldPct} %.` : ''}</p>}
       {supplies.loading || lots.loading ? <p>Cargando insumos…</p> : <div className="grid gap-2 sm:grid-cols-2">{supplies.items.map(s => {
         const balance = lots.items.filter(l => l.supplyId === s.id && (!l.expiry || l.expiry >= todayInSantiago())).reduce((n, l) => n + remaining(l, s.unit), 0);
-        return <label key={s.id} className="text-sm">{s.name} · {balance.toLocaleString('es-CL')} {s.unit} disponibles<input aria-label={`Consumir ${s.name}`} className="field mt-1" type="number" min="0" step={s.unit === 'kg' ? '.001' : '1'} value={quantities[s.id] ?? ''} onChange={e => setQuantities(q => ({ ...q, [s.id]: e.target.value }))} placeholder={s.unit} /></label>;
+        return <label key={s.id} className="text-sm">{s.name} · {fmtSupplyQty(balance, s.unit)} disponibles<input aria-label={`Consumir ${s.name}`} className="field mt-1" type="number" min="0" step={s.unit === 'unidad' ? '1' : '.001'} value={quantities[s.id] ?? ''} onChange={e => setQuantities(q => ({ ...q, [s.id]: e.target.value }))} placeholder={s.unit} /></label>;
       })}</div>}
       {!supplies.loading && !supplies.items.length && <p className="text-sm">Registre primero los insumos y su recepción en Compras.</p>}
       <label className="block text-sm">Nota (opcional)<input className="field mt-1" value={note} maxLength={500} onChange={e => setNote(e.target.value)} /></label>
@@ -123,7 +124,7 @@ export default function Elaboraciones({ canWrite, canManage, supervisor, uid }: 
         <div className="flex justify-between gap-2"><h3 className="font-semibold">{b.process}</h3><span className="text-xs">{b.status === 'en_proceso' ? 'En proceso' : b.status === 'terminada' ? 'Terminada' : 'Anulada'}</span></div>
         <p className="text-xs text-charcoal-500">{new Date(b.at).toLocaleString('es-CL')} · {b.byName}</p>
         {b.note && <p className="text-sm">{b.note}</p>}
-        <details className="text-sm"><summary>Insumos: {b.inputKg.toLocaleString('es-CL')} kg</summary><ul>{b.inputs.map(c => <li key={c.lotId}>{c.supplyName}: {c.qty} {c.unit} · {c.purchaseId ? <a className="underline" href={`/compras?tab=compras&recepcion=${encodeURIComponent(c.purchaseId)}`}>Compra {c.purchaseId}</a> : 'Inventario inicial'}</li>)}</ul></details>
+        <details className="text-sm"><summary>Insumos: {b.inputKg.toLocaleString('es-CL')} kg</summary><ul>{b.inputs.map(c => <li key={c.lotId}>{c.supplyName}: {fmtSupplyQty(c.qty, c.unit)} · {c.purchaseId ? <a className="underline" href={`/compras?tab=compras&recepcion=${encodeURIComponent(c.purchaseId)}`}>Compra {c.purchaseId}</a> : 'Inventario inicial'}</li>)}</ul></details>
         {b.status === 'terminada' && <><ul className="text-sm">{b.outputs?.map(o => <li key={`${o.productId}_${o.formatId}`}>{o.productName} · {o.formatLabel}: {o.qty} {o.unit} · {o.outputKg} kg</li>)}</ul><p className="text-sm">Rendimiento: {m.yieldPct?.toFixed(1) ?? '—'} %{b.expectedYieldPct != null ? ` (esperado ${b.expectedYieldPct} %)` : ''} · Diferencia de peso: {m.lossKg?.toFixed(3)} kg · Costo: {m.costPerKg == null ? 'Incompleto: faltan costos de insumos' : `${formatCLP(m.costPerKg)}/kg`}</p></>}
         {b.status === 'en_proceso' && <div className="flex gap-2">{canWrite && <Button disabled={busy} onClick={() => openClose(b)}>Cargar producción</Button>}{supervisor && <Button variant="secondary" disabled={busy} onClick={() => { if (window.confirm('¿Anular la elaboración y devolver todos sus insumos al stock?')) void action(async () => { await batchCall('productionCancel', 'Anular elaboración y devolver insumos', { id: b.id }); setFlash('Elaboración anulada. Los insumos volvieron al stock.'); }); }}>Anular y devolver insumos</Button>}</div>}
       </article>;

@@ -3,7 +3,10 @@
 
 export type SupplyKind = 'carne' | 'otro';
 import { foldWords } from '../lib/text';
-export type SupplyUnit = 'kg' | 'unidad';
+import type { SupplyUnit } from '../../../functions/src/production/model';
+export { SUPPLY_UNITS, SUPPLY_UNIT_LABEL, SUPPLY_UNIT_SHORT, fmtSupplyQty, isSupplyUnit, qtyIn } from '../../../functions/src/production/model';
+export type { SupplyUnit };
+import { qtyIn } from '../../../functions/src/production/model';
 
 export interface Supplier { id: string; rut: string; name: string; createdAt: number; createdBy: string }
 
@@ -19,6 +22,10 @@ export interface Supply {
   createdAt: number;
   createdBy: string;
   updatedAt: number;
+  /** Eliminado (borrado suave): no aparece en listas ni se puede usar. */
+  archived?: boolean;
+  archivedAt?: number;
+  archivedBy?: string;
 }
 
 // 'ninguno': compra registrada sin documento tributario (el cuadre con la
@@ -88,6 +95,9 @@ export interface Purchase {
   durationSec?: number;
   /** Compra (purchaseOrders) contra la que se recibió, si había una. */
   orderId?: string;
+  /** Recepción anulada (purchaseCancel): se guarda con otro id para que el
+   *  mismo documento se pueda volver a recibir; sus lotes se borraron. */
+  cancelled?: { at: number; by: string; byName: string; reason: string; originalId: string; lots?: unknown[] };
 }
 
 export interface SupplyLot {
@@ -143,7 +153,7 @@ export function summarize(boxes: ReceivedBox[], lines: DocLine[], supplies: Supp
     if (!r) { const s = byId.get(id); r = { supplyId: id, name: s?.name ?? id, unit: s?.unit ?? 'kg', boxes: 0, kg: 0, units: 0 }; rows.set(id, r); }
     return r;
   };
-  for (const b of boxes) { const r = row(b.supplyId); r.boxes++; r.kg = r3(r.kg + (b.kg ?? 0)); r.units += b.units ?? 0; }
+  for (const b of boxes) { const r = row(b.supplyId); r.boxes++; r.kg = r3(r.kg + (b.kg ?? 0)); r.units = r3(r.units + (b.units ?? 0)); }
   for (const l of lines) {
     if (!l.supplyId) continue;
     const r = row(l.supplyId);
@@ -177,7 +187,7 @@ export function lotsFrom(boxes: ReceivedBox[], summary: PurchaseSupplyRow[]): Ar
       l = { supplyId: b.supplyId, supplyName: r?.name ?? b.supplyId, kg: 0, units: 0, boxes: 0, lot: b.lot, expiry: b.expiry, costPerKg: r?.costPerKg };
       out.set(k, l);
     }
-    l.kg = r3(l.kg + (b.kg ?? 0)); l.units += b.units ?? 0; l.boxes++;
+    l.kg = r3(l.kg + (b.kg ?? 0)); l.units = r3(l.units + (b.units ?? 0)); l.boxes++;
   }
   return [...out.values()];
 }
@@ -202,7 +212,7 @@ export interface PurchaseOrder {
   items: PurchaseOrderItem[];
   note?: string;
   status: PurchaseOrderStatus;
-  /** Recibido por insumo: kg o unidades según el insumo. */
+  /** Recibido por insumo: kg, unidades o metros según el insumo. */
   received: Record<string, number>;
   receptions: string[];
   createdBy: string;
@@ -230,7 +240,7 @@ export function orderProgress(o: Pick<PurchaseOrder, 'items' | 'received'>): Ord
 export function applyReception(o: Pick<PurchaseOrder, 'items' | 'received'>, summary: PurchaseSupplyRow[]): { received: Record<string, number>; status: 'parcial' | 'recibida' } {
   const received: Record<string, number> = { ...(o.received ?? {}) };
   for (const r of summary) {
-    const add = r.unit === 'unidad' ? r.units : r.kg;
+    const add = qtyIn(r, r.unit);
     if (add > 0) received[r.supplyId] = r3((received[r.supplyId] ?? 0) + add);
   }
   const all = orderProgress({ items: o.items, received }).every((x) => x.done);

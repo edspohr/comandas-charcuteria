@@ -19,6 +19,7 @@ export {
 export { opportunityWonOnInvoice } from './opportunities';
 export { productionStart, productionClose, productionCancel, productionSendToBsale, productionMarkManual, productionLoadDirect, supplyInitialStock } from './production';
 
+export { purchaseCancel } from './purchases';
 export { recordAppUsage } from './usage';
 export { adminAssignClientOwner } from './portfolio';
 

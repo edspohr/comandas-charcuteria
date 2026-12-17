@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { db } from './firebase';
 import { describeFirestoreError } from '@/lib/errors';
-import { validateProcess, type ProcessDef } from '../../../functions/src/production/model';
+import { validateProcess, type ProcessDef, type SupplyUnit } from '../../../functions/src/production/model';
 export { scaleInputs, processSummary, validateProcess } from '../../../functions/src/production/model';
 export type { ProcessDef, ProcessOutput, ProcessSummaryRow } from '../../../functions/src/production/model';
 
@@ -20,7 +20,7 @@ export type ProcessInput = Pick<ProcessDef, 'name' | 'refLabel' | 'inputs' | 'ou
 
 // Crea (sin id) o actualiza un proceso. El nombre no puede repetirse entre
 // procesos activos, para que los resultados no se mezclen.
-export async function saveProcess(input: ProcessInput, units: Map<string, 'kg' | 'unidad'>, uid: string, existing: ProcessDef[], id?: string): Promise<ProcessDef> {
+export async function saveProcess(input: ProcessInput, units: Map<string, SupplyUnit>, uid: string, existing: ProcessDef[], id?: string): Promise<ProcessDef> {
   const clean: ProcessInput = { ...input, name: input.name.trim().replace(/\s+/g, ' '), refLabel: input.refLabel.trim(), note: input.note.trim() };
   const problem = validateProcess(clean, units);
   if (problem) throw new Error(problem);

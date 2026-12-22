@@ -1,4 +1,4 @@
-import { DeliveryBlock } from '@/components/orders/BoardViews';
+import { DeliveryBlock, PackingNotesBox } from '@/components/orders/BoardViews';
 import { useState } from 'react';
 import OrderTotal from '@/components/orders/OrderTotal';
 import SampleTag from '@/components/orders/SampleTag';
@@ -67,6 +67,7 @@ export default function DetallePedido() {
           <Link to={`/clientes/${order.clientId}`} className="hover:text-brass-700">{order.clientSnapshot.fantasyName ?? order.clientSnapshot.name}</Link>
         </h1>
         <DeliveryBlock order={order} className="mt-2" />
+        <PackingNotesBox order={order} className="mt-2" />
       </header>
 
       {order.deleted && (

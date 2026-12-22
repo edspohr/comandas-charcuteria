@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { describeFirestoreError } from '@/lib/errors';
 import type { BsaleDocument, BsaleReception } from '@/integrations/bsale/BsaleClient';
@@ -8,19 +8,24 @@ import { DOCUMENTS_PATH } from '@/integrations/bsale/client';
 // Live view of the Bsale document feed: the simulated one in mock mode, the
 // server-side mirror (bsale/sales/documents, fed by cron + webhooks) in real
 // mode. Either way it's Firestore, so every screen updates in real time.
-export function useBsaleDocuments(opts: { limit?: number } = {}): { documents: BsaleDocument[]; loading: boolean; error: string | null } {
+// `since`: todos los documentos emitidos desde ese momento (para sugerir
+// facturas); si no, los últimos `limit`.
+export function useBsaleDocuments(opts: { limit?: number; since?: number } = {}): { documents: BsaleDocument[]; loading: boolean; error: string | null } {
   const [documents, setDocuments] = useState<BsaleDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    const q = query(collection(db, DOCUMENTS_PATH.join('/')), orderBy('emittedAt', 'desc'), limit(opts.limit ?? 100));
+    const col = collection(db, DOCUMENTS_PATH.join('/'));
+    const q = opts.since != null
+      ? query(col, where('emittedAt', '>=', opts.since), orderBy('emittedAt', 'desc'), limit(3000))
+      : query(col, orderBy('emittedAt', 'desc'), limit(opts.limit ?? 100));
     const unsub = onSnapshot(
       q,
       (snap) => { const l: BsaleDocument[] = []; snap.forEach((d) => l.push(d.data() as BsaleDocument)); setDocuments(l); setError(null); setLoading(false); },
       (err) => { setError(describeFirestoreError(err)); setLoading(false); },
     );
     return unsub;
-  }, [opts.limit]);
+  }, [opts.limit, opts.since]);
   return { documents, loading, error };
 }
 

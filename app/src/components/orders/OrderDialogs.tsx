@@ -7,7 +7,8 @@ import { approveOrder, rejectOrder, anularOrder, consumeSamplesAfterInvoice, des
 import { lineKey, sampleLabel } from '@/domain/samples';
 import { confirmPin } from '@/data/pin';
 import { useBsaleDocuments } from '@/data/bsale';
-import { DOC_REF_SCORE, rankDocuments, suggestDocument } from '@/domain/linking';
+import { DOC_REF_SCORE, documentsSince, rankDocuments, suggestDocuments, suggestionHint, type DocSuggestion } from '@/domain/linking';
+import { formatDateShort } from '@/lib/format';
 import { emitDocumentForOrder } from '@/integrations/bsale/mockAdmin';
 import { syncStockFromBsale } from '@/data/stock';
 import { bsale, isRealBsale } from '@/integrations/bsale/client';
@@ -280,8 +281,8 @@ export async function linkDocumentWithPin(order: Order, d: Pick<BsaleDocument, '
 // (best matches first, see domain/linking.ts; the suggestion is marked) and offers
 // the demo shortcut "Simular emisión en POS" that creates the document in
 // the mock Bsale as if the cashier had just done it.
-export function VincularDocumentoDialog({ order, uid, onClose, onLinked, onDeferDispatch }: { order: Order; uid: string; onClose: () => void; onLinked?: (doc: BsaleDocument) => void; onDeferDispatch?: () => void }) {
-  const { documents, loading } = useBsaleDocuments({ limit: 60 });
+export function VincularDocumentoDialog({ order, uid, suggestion, onClose, onLinked, onDeferDispatch }: { order: Order; uid: string; suggestion?: DocSuggestion; onClose: () => void; onLinked?: (doc: BsaleDocument) => void; onDeferDispatch?: () => void }) {
+  const { documents, loading } = useBsaleDocuments({ since: useMemo(() => documentsSince([order]), [order.createdAt]) });
   const { settings: bsaleSettings } = useBsaleSettings();
   const canEmit = isRealBsale && !!bsaleSettings.invoicesEnabled;
   const [busy, setBusy] = useState<string | null>(null);
@@ -290,8 +291,11 @@ export function VincularDocumentoDialog({ order, uid, onClose, onLinked, onDefer
   const [showPayload, setShowPayload] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
 
-  const candidates = useMemo(() => rankDocuments(order, documents).slice(0, 8), [documents, order]);
-  const suggested = useMemo(() => suggestDocument(order, documents), [documents, order]);
+  const candidates = useMemo(() => rankDocuments(order, documents, bsaleSettings).slice(0, 8), [documents, order, bsaleSettings]);
+  // La que ya se propuso en la lista (reparte facturas entre pedidos); si se
+  // abre solo, la que mejor calza con este pedido.
+  const best = useMemo(() => suggestion ?? suggestDocuments([order], documents, bsaleSettings).get(order.id), [suggestion, documents, order, bsaleSettings]);
+  const suggested = best?.d ?? null;
 
   const afterLink = () => afterDocumentLinked(order, uid);
 
@@ -355,23 +359,32 @@ export function VincularDocumentoDialog({ order, uid, onClose, onLinked, onDefer
           </div>
         )}
 
+        {best && (
+          <div className={'rounded-md border p-3 flex items-center justify-between gap-3 flex-wrap ' + (best.level === 'segura' ? 'border-emerald-300 bg-emerald-50' : 'border-brass-300 bg-brass-50')}>
+            <div className="min-w-0">
+              <p className="text-sm text-charcoal-900">{best.level === 'segura' ? 'Calza con esta factura' : 'Probablemente es esta factura'}: <strong className="font-mono">{best.d.number}</strong></p>
+              <p className="text-xs text-charcoal-600">{best.d.clientName} · {suggestionHint(best)}</p>
+            </div>
+            <Button size="sm" onClick={() => link(best.d)} disabled={busy != null}>{busy === best.d.id ? '…' : 'Confirmar'}</Button>
+          </div>
+        )}
+
         <div>
-          <p className="eyebrow mb-1.5">Documentos sin vincular en Bsale</p>
+          <p className="eyebrow mb-1.5">{best ? 'Si no es esa, elija otra' : 'Documentos sin vincular en Bsale'}</p>
           {loading && <p className="text-xs text-charcoal-300">Consultando Bsale…</p>}
           {!loading && candidates.length === 0 && (
             <p className="text-xs text-charcoal-300">Todavía no hay documentos nuevos en Bsale. Emítalo en el POS: aparecerá aquí en unos minutos. También puede escribir el número abajo.</p>
           )}
           <ul className="divide-y divide-charcoal-100 card">
-            {candidates.map(({ d, s }) => (
+            {candidates.filter(({ d }) => d.id !== suggested?.id).map(({ d, s }) => (
               <li key={d.id} className="p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-sm text-charcoal-900">{d.number}</span>
                     <span className="text-[10px] uppercase tracking-display text-charcoal-300">{d.type}</span>
                     {s >= DOC_REF_SCORE && <span className="text-[10px] uppercase tracking-display bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 rounded">Ref. {order.id}</span>}
-                    {suggested?.id === d.id && <span className="text-[10px] uppercase tracking-display bg-brass-50 text-brass-700 border border-brass-300 px-1.5 rounded">Sugerido</span>}
                   </div>
-                  <p className="text-xs text-charcoal-500 truncate">{d.clientName}{d.clientRut ? ` · ${d.clientRut}` : ''} · {new Date(d.emittedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</p>
+                  <p className="text-xs text-charcoal-500 truncate">{d.clientName}{d.clientRut ? ` · ${d.clientRut}` : ''} · {formatDateShort(d.emissionDate)}</p>
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-sm font-semibold text-charcoal-900">{formatCLP(d.totalCLP)}</p>

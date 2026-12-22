@@ -1,4 +1,4 @@
-import { DeliveryBlock } from '@/components/orders/BoardViews';
+import { DeliveryBlock, PackingNotesBox } from '@/components/orders/BoardViews';
 import { useEffect, useMemo, useState } from 'react';
 import OrderTotal from '@/components/orders/OrderTotal';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -143,6 +143,7 @@ export default function DetalleArmado() {
         {order.status !== 'anulado' && <PrintOrderButton order={order} className="mt-2" />}
       </header>
 
+      <PackingNotesBox order={order} className="mb-4" />
       <ChangeNoticeBox order={order} role={current!.appUser.role} uid={uid} nameOf={nameOf} />
 
       {canTake && (

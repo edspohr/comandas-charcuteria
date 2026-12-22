@@ -85,6 +85,20 @@ describe.skipIf(!enabled)('flujos reales del SDK contra emuladores, sin Bsale re
   await a.orders.anularOrder(r.orderId,'seller-a','prueba QA');
   expect((await db.doc('stock/qa-product__kg').get()).data()).toMatchObject({onHand:10,reserved:0,storeOnHand:8,storeReserved:0});
  });
+ it('cambiar solo fecha, horario o comentario avisa a armado sin volver a empacar ni mover stock',async()=>{
+  const a=await session('seller-a');const r=await a.orders.createOrder('seller-a',input());
+  const p=await session('packer');await p.orders.assignPacker(r.orderId,'packer');
+  await p.orders.markArmado(r.orderId,[{productId:'qa-product',formatId:'kg',packedQty:3}],'packer',{strictStock:true});
+  await pin('seller-a','modificar_pedido',r.orderId);
+  await a.orders.editOrderLines(r.orderId,[{...line,qty:3}],'seller-a','avisó el cliente',{requestedDate:'2026-11-14',window:{from:'10:00',to:'12:00'}});
+  const o=(await db.doc(`orders/${r.orderId}`).get()).data()!;
+  expect(o).toMatchObject({status:'armado',requestedDate:'2026-11-14',deliveryWindow:{from:'10:00',to:'12:00'},changeNotice:{for:'armado'}});
+  expect(o.changes.at(-1)).toMatchObject({items:[],note:'avisó el cliente'});expect(o.changes.at(-1).details).toHaveLength(2);
+  expect((await db.doc('stock/qa-product__kg').get()).get('reserved')).toBe(3);
+  await pin('seller-a','modificar_pedido',r.orderId);
+  await a.orders.editOrderLines(r.orderId,[{...line,qty:3,notes:'en trozos de 200 g'}],'seller-a');
+  expect((await db.doc(`orders/${r.orderId}`).get()).data()).toMatchObject({status:'en_armado',lines:[{notes:'en trozos de 200 g',reservedQty:3}]});
+ });
  it('el otro vendedor no puede modificar ni anular el pedido',async()=>{
   const a=await session('seller-a'),b=await session('seller-b');const r=await a.orders.createOrder('seller-a',input());
   await pin('seller-b','anular',r.orderId);

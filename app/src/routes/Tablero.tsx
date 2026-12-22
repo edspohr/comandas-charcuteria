@@ -21,7 +21,8 @@ import { loadPrinter } from '@/lib/printer';
 import { ChangeItems, lastChange } from '@/components/orders/OrderChanges';
 import { ApprovalDialog, AnularDialog, DeliverDialog, DispatchDialog, TrasladoDialog, SalidaMuestrasDialog, VincularDocumentoDialog, linkDocumentWithPin } from '@/components/orders/OrderDialogs';
 import { useBsaleDocuments } from '@/data/bsale';
-import { awaitsDocument, suggestDocument } from '@/domain/linking';
+import { awaitsDocument, documentsSince, suggestDocuments, suggestionHint, type DocSuggestion } from '@/domain/linking';
+import { useBsaleSettings } from '@/data/bsaleAdmin';
 import type { BsaleDocument } from '@/integrations/bsale/BsaleClient';
 import { COLUMNS, actionForDrop, cardTone, columnFor, nextAction, type ActionKind, type ColumnId, type Tone } from '@/domain/kanban';
 import { DEFAULT_KANBAN_THRESHOLDS, ORDER_STATUS_LABEL, type Order, type OrderStatus, type Role } from '@/domain/types';
@@ -156,12 +157,12 @@ export default function Tablero() {
   const printOrders = usePrintOrders();
   // Por facturar (14-12): la factura de Bsale que calza con el pedido se
   // muestra en la tarjeta y quien vincula lo hace con un toque (con PIN).
-  const { documents } = useBsaleDocuments({ limit: 150 });
-  const suggestedDocs = useMemo(() => {
-    const m = new Map<string, BsaleDocument>();
-    for (const o of orders) if (awaitsDocument(o)) { const d = suggestDocument(o, documents.filter((x) => !x.linkedOrderId)); if (d) m.set(o.id, d); }
-    return m;
-  }, [orders, documents]);
+  // Solo quien vincula carga todos los documentos desde el pedido más antiguo;
+  // el resto ve la propuesta entre los últimos.
+  const { settings: bsaleSettings } = useBsaleSettings();
+  const awaiting = useMemo(() => orders.filter(awaitsDocument), [orders]);
+  const { documents } = useBsaleDocuments({ since: useMemo(() => (can(role, 'order.link') ? documentsSince(awaiting) : undefined), [awaiting, role]), limit: 150 });
+  const suggestedDocs = useMemo(() => suggestDocuments(awaiting, documents, bsaleSettings), [awaiting, documents, bsaleSettings]);
   async function quickLink(order: Order, d: BsaleDocument) {
     setActionError(null);
     try { await linkDocumentWithPin(order, d, uid); } catch (e) { setActionError(describeFirestoreError(e)); }
@@ -431,7 +432,7 @@ export default function Tablero() {
                     onDragEnd={() => { setDragId(null); setOverCol(null); }}
                     compact={isCerrado}
                     isShop={internalShopIds.has(o.clientId)}
-                    invoice={awaitsDocument(o) ? { doc: suggestedDocs.get(o.id), canLink: can(role, 'order.link'), onLink: (d) => quickLink(o, d) } : undefined}
+                    invoice={awaitsDocument(o) ? { suggestion: suggestedDocs.get(o.id), canLink: can(role, 'order.link'), onLink: (d) => quickLink(o, d) } : undefined}
                   />
                 ))}
                 {isCerrado && list.length > 30 && <p className="text-[11px] text-charcoal-300 px-1">+ {list.length - 30} más</p>}
@@ -463,7 +464,7 @@ export default function Tablero() {
       {dialog?.kind === 'transfer' && <TrasladoDialog order={dialog.order} uid={uid} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'approve' && <ApprovalDialog order={dialog.order} uid={uid} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'samples' && <SalidaMuestrasDialog order={dialog.order} uid={uid} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'link' && <VincularDocumentoDialog order={dialog.order} uid={uid} onClose={() => setDialog(null)} onDeferDispatch={can(role, 'order.invoiceLate') ? () => setDialog({ kind: 'dispatch', order: dialog.order, defer: true }) : undefined} />}
+      {dialog?.kind === 'link' && <VincularDocumentoDialog order={dialog.order} uid={uid} suggestion={suggestedDocs.get(dialog.order.id)} onClose={() => setDialog(null)} onDeferDispatch={can(role, 'order.invoiceLate') ? () => setDialog({ kind: 'dispatch', order: dialog.order, defer: true }) : undefined} />}
       {dialog?.kind === 'dispatch' && <DispatchDialog order={dialog.order} uid={uid} defer={dialog.defer} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'deliver' && <DeliverDialog order={dialog.order} uid={uid} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'anular' && <AnularDialog order={dialog.order} uid={uid} onClose={() => setDialog(null)} />}
@@ -482,7 +483,7 @@ function detailPath(o: Order, role: Role, uid: string): string {
 
 
 function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable, onDragStart, onDragEnd, compact, isShop, invoice }: {
-  invoice?: { doc?: BsaleDocument; canLink: boolean; onLink: (d: BsaleDocument) => void };
+  invoice?: { suggestion?: DocSuggestion; canLink: boolean; onLink: (d: BsaleDocument) => void };
   onOpen?: () => void;
   order: Order;
   tone: { tone: Tone; reasons: string[] };
@@ -525,7 +526,7 @@ function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable
       {order.changeNotice && lastChange(order) && (
         <div className="mt-1.5 rounded border border-orange-300 bg-white/70 px-1.5 py-1">
           <p className="text-[10px] uppercase tracking-display font-semibold text-orange-800">{order.changeNotice.for === 'armado' ? 'Modificado por el vendedor' : 'Rebajado en armado'}</p>
-          <ChangeItems items={lastChange(order)!.items.slice(0, 3)} compact />
+          <ChangeItems items={lastChange(order)!.items.slice(0, 3)} details={lastChange(order)!.details} compact />
           {lastChange(order)!.items.length > 3 && <p className="text-[10px] text-charcoal-400">+ {lastChange(order)!.items.length - 3} cambio(s) más</p>}
         </div>
       )}
@@ -542,10 +543,10 @@ function KanbanCard({ order, tone, action, onAction, onOpen, detailTo, draggable
         </div>
       )}
       {invoice && (
-        <div className={'mt-1.5 rounded border px-1.5 py-1 text-[11px] ' + (invoice.doc ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-charcoal-100 bg-cream-100/60 text-charcoal-600')}>
-          {invoice.doc ? <>Factura en Bsale <strong className="font-mono">{invoice.doc.number}</strong> · falta vincularla</> : 'Falta vincular la factura de Bsale'}
+        <div className={'mt-1.5 rounded border px-1.5 py-1 text-[11px] ' + (invoice.suggestion?.level === 'segura' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : invoice.suggestion ? 'border-brass-300 bg-brass-50 text-brass-800' : 'border-charcoal-100 bg-cream-100/60 text-charcoal-600')}>
+          {invoice.suggestion ? <>{invoice.suggestion.level === 'segura' ? 'Factura' : 'Factura probable'} <strong className="font-mono">{invoice.suggestion.d.number}</strong> · {suggestionHint(invoice.suggestion)}</> : 'Falta vincular la factura de Bsale'}
           {!invoice.canLink && <span className="block text-[10px] text-charcoal-500">La vincula administración (Facturar → vincular documento).</span>}
-          {invoice.canLink && invoice.doc && <button onClick={() => invoice.onLink(invoice.doc!)} className="mt-1 block rounded bg-emerald-700 text-white px-2 py-0.5 text-[10px] uppercase tracking-display hover:bg-emerald-800">Vincular {invoice.doc.number}</button>}
+          {invoice.canLink && invoice.suggestion && <button onClick={() => invoice.onLink(invoice.suggestion!.d)} className="mt-1 block rounded bg-emerald-700 text-white px-2 py-0.5 text-[10px] uppercase tracking-display hover:bg-emerald-800">Confirmar {invoice.suggestion.d.number}</button>}
         </div>
       )}
       <div className="mt-2 flex items-center justify-between gap-2">

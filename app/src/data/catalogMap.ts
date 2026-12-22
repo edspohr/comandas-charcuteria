@@ -171,7 +171,8 @@ export async function pullPricesFromBsale(products: Product[], map: CatalogMapEn
     if (m.status !== 'confirmado' || !m.productId || !m.formatId) continue;
     const key = `${m.productId}__${m.formatId}`;
     const p = vById.get(m.variantId)?.priceCLP;
-    if (p != null && !priceByKey.has(key)) priceByKey.set(key, p);
+    // 0 en Bsale = sin precio cargado: no borra el precio que ya tiene la app.
+    if (p != null && p > 0 && !priceByKey.has(key)) priceByKey.set(key, p);
     const r = vById.get(m.variantId)?.retailPriceCLP;
     // Ceros de la lista tienda = sin precio detalle (queda el mayorista).
     if (r != null && r > 0 && !retailByKey.has(key)) retailByKey.set(key, r);

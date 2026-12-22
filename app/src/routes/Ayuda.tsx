@@ -33,7 +33,7 @@ const GUIDES: Record<Role, Guide> = {
     ]],
     ['Seguir sus pedidos', [
       '«Pedidos» muestra solo los suyos, por etapa: Pendiente → En armado → Por facturar → Por despachar → Cerrado. Rojo = atrasado o con problema.',
-      'Si el cliente pide más o menos, abra el pedido y toque «Modificar pedido» (hasta que se facture, con PIN): cambie cantidades, quite o agregue productos. El stock se reajusta solo y armado ve la tarjeta en naranja con el cambio.',
+      'Si el cliente pide más o menos, abra el pedido y toque «Modificar pedido» (hasta que se facture, con PIN): cambie cantidades, quite o agregue productos, corrija las notas o mueva la fecha y el horario de entrega. El stock se reajusta solo y armado ve la tarjeta en naranja con el cambio.',
       'Si armado tuvo que rebajar algo (faltó o vino menos), su pedido aparece en naranja con lo que bajó en rojo: avísele al cliente y toque «Visto».',
       'Puede anular un pedido suyo mientras no esté armado, o «Eliminar pedido» (duplicado, prueba, cancelado) hasta que se facture: desaparece de la app y libera el stock. Ambos piden su PIN.',
       'Siete días después de entregar una muestra aparece «¿Qué le pareció…?»: responda en un toque.',
@@ -63,7 +63,7 @@ const GUIDES: Record<Role, Guide> = {
     ['Armar', [
       '«Pedidos» ordena cada columna por fecha y hora de entrega. Toque «Tomar» y luego «Armar».',
       'Tome varios pedidos y toque «Total en armado»: suma los productos de los pedidos que tomó para ir a buscar todo de una vez. Marque lo que ya sacó.',
-      'Comandas impresas: en «Total en armado» toque «Imprimir comandas» (una por pedido, en orden de entrega) o, dentro del pedido, «Imprimir comanda». Péguela en el paquete. En «Impresora» se elige RawBT (tablet Android con la térmica) o el diálogo del navegador, y si se imprime apenas toma un pedido.',
+      'Comandas impresas: en «Total en armado» toque «Imprimir comandas» (una por pedido, en orden de entrega) o, dentro del pedido, «Imprimir comanda». Trae las indicaciones que escribió el vendedor o Ciro y el retiro en tienda en grande. Péguela en el paquete. En «Impresora» se elige RawBT (tablet Android con la térmica) o el diálogo del navegador, y si se imprime apenas toma un pedido.',
       'Registre lo que realmente empacó (peso real en granel y piezas). Si algo faltó, márquelo con el motivo.',
       'Si una línea dice «Sin stock en Bsale», arme con lo que haya en cámara y registre lo empacado.',
       'Las muestras vienen marcadas «MUESTRA»: rotúlelas con el nombre del cliente.',
@@ -113,7 +113,7 @@ const GUIDES: Record<Role, Guide> = {
   ] },
   admin: { title: 'Administración', sections: [
     ACCESS,
-    ['Facturar', ['En «Pedidos», columna Por facturar: emita en el POS de Bsale con los pesos del armado y toque «Facturar» para vincular el documento (pide PIN). La reserva de stock se libera sola.', 'Si el documento trae el número del pedido en la referencia, o es del mismo RUT con un total parecido, Comandas lo marca «Sugerido»: revíselo y confírmelo.', '«Ver cómo lo facturaría Comandas» muestra la factura que emitiría la app (no emite nada). Compárela con la del POS: si calzan varios días seguidos, se enciende la facturación desde Comandas.']],
+    ['Facturar', ['En «Pedidos», columna Por facturar: emita en el POS de Bsale con los pesos del armado y toque «Facturar» para vincular el documento (pide PIN). La reserva de stock se libera sola.', 'Comandas busca la factura del mismo cliente que mejor calza y la propone. En verde, calza con el total; en dorado, es probable: revise el monto (los pesos reales lo cambian) y toque «Confirmar». Si no es esa, elija otra de la lista. Sirve también si la factura salió por la tienda.', '«Ver cómo lo facturaría Comandas» muestra la factura que emitiría la app (no emite nada). Compárela con la del POS: si calzan varios días seguidos, se enciende la facturación desde Comandas.']],
     ['Pendiente en Bsale', ['Su lista de trabajo del día: pedidos armados o entregados sin documento (con «Confirmar» cuando hay sugerencia), envíos a Bsale con error, producción y muestras que no llegaron a Bsale y clientes por revisar. Déjela en cero antes de irse.']],
     ['Compras', [
       '«Compras» → «Por recibir» → «+ Nueva compra»: proveedor, fecha en que llega y cada insumo con su cantidad (kg o unidades) y, si quiere, el precio. Si el insumo no existe, «Insumo nuevo».',

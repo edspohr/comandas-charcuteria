@@ -1,5 +1,8 @@
 import { stockDocId, type OrderChangeItem, type OrderLine, type OrderStatus } from './types';
 import { lineKey } from './samples';
+import { formatWindow, parseWindow, type DeliveryWindow } from './delivery';
+import { formatDateShort } from '../lib/format';
+import type { Order } from './types';
 
 // Edición de líneas de un pedido (ADR-0018). Lógica pura: recibe las líneas
 // actuales, las nuevas cantidades y lo disponible por documento de stock, y
@@ -24,6 +27,27 @@ export interface EditPlan {
   movements: Array<{ productId: string; formatId: string; qty: number }>;
   items: OrderChangeItem[];
   anyPending: boolean;
+}
+
+// Fecha y horario de entrega que se pueden cambiar junto con las líneas (22-12).
+export interface EditDelivery { requestedDate: string; window: DeliveryWindow }
+
+// Cambios que no son cantidades, en palabras para el aviso de armado.
+export function editDetails(order: Pick<Order, 'lines' | 'requestedDate' | 'deliveryWindow' | 'receivingHours'>, next: Array<Pick<EditLine, 'productId' | 'formatId' | 'sample' | 'productName' | 'qty' | 'notes'>>, delivery?: EditDelivery): string[] {
+  const out: string[] = [];
+  if (delivery && delivery.requestedDate !== order.requestedDate) out.push(`Entrega: ${formatDateShort(order.requestedDate)} → ${formatDateShort(delivery.requestedDate)}`);
+  if (delivery) {
+    const before = formatWindow(order.deliveryWindow) || formatWindow(parseWindow(order.receivingHours)) || order.receivingHours || '';
+    const after = formatWindow(delivery.window);
+    if (after && after !== before) out.push(`Horario: ${after}`);
+  }
+  const old = new Map(order.lines.map((l) => [lineKey(l), l]));
+  for (const n of next) {
+    const o = old.get(lineKey(n));
+    if (!o || n.qty <= 0 || (n.notes?.trim() || '') === (o.notes?.trim() || '')) continue;
+    out.push(`${n.productName}: ${n.notes?.trim() ? `«${n.notes.trim()}»` : 'sin nota'}`);
+  }
+  return out;
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;

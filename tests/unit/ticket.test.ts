@@ -23,3 +23,16 @@ describe('comanda impresa (14-12)', () => {
     for (const l of text.slice(i, i + 4)) expect(l.length).toBeLessThanOrEqual(24);
   });
 });
+
+describe('indicaciones y retiro en la comanda (22-12)', () => {
+  it('imprime condición especial, comentario de la aprobación y del cambio', () => {
+    const o = { ...order, approval: { status: 'aprobado', reasons: [], note: 'brisket en bolsas de 430 gr', decisionNote: 'ok, sin jugo', requestedBy: 'a', requestedAt: 1 }, changes: [{ at: 1, by: 'a', side: 'venta', items: [], note: 'llega el miércoles' }] } as unknown as Order;
+    const notes = ticketFor(o, { seller: 'R' }).filter((r) => r.kind === 'note').map((r) => (r as { text: string }).text);
+    expect(notes).toEqual(expect.arrayContaining(['brisket en bolsas de 430 gr', 'ok, sin jugo', 'llega el miércoles']));
+  });
+  it('sin indicaciones no agrega el bloque; el retiro va grande', () => {
+    const rows = ticketFor({ ...order, deliveryMode: 'retiro' } as Order, { seller: 'R' });
+    expect(rows.some((r) => r.kind === 'text' && r.text.startsWith('INDICACIONES'))).toBe(false);
+    expect(rows).toContainEqual({ kind: 'big', text: 'RETIRO EN TIENDA' });
+  });
+});

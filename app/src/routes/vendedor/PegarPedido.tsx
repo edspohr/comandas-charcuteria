@@ -9,6 +9,7 @@ import { geminiEnabled, parseWithGeminiFull } from '@/domain/parse/gemini';
 import { applySamples } from '@/domain/parse/samples';
 import { isSellable } from '@/domain/types';
 import { SAMPLE_DEFAULT_GRAMS, sampleLine } from '@/domain/samples';
+import { rutProblem } from '@/lib/rut';
 import { clientAltName, CONFIDENT_MATCH, extractClientHints, hintsHaveSomething, isClientInfoLine, missingBillingData, rankClients, rankClientsInText, type ClientHints } from '@/domain/parse/client';
 import { searchClients, useClients } from '@/data/clients';
 import NuevoClienteDialog from '@/components/clients/NuevoClienteDialog';
@@ -106,7 +107,7 @@ export default function PegarPedido() {
       setEngine('local');
       if (usedFallback) setAiFallback(true);
     } finally {
-      setHints(hintsHaveSomething(h) ? h : {});
+      setHints(hintsHaveSomething(h) || h.rutInvalid ? h : {});
       const eligible = clients.filter(c => !c.isInternalShop);
       const ranked = hintsHaveSomething(h) ? rankClients(h, eligible) : rankClientsInText(text, eligible);
       if (!hintsHaveSomething(h) && ranked[0]) { h = { fantasyName: ranked[0].client.fantasyName || ranked[0].client.name }; setHints(h); }
@@ -437,6 +438,7 @@ function ClientDetected({ hints, client, candidates, clients, onPick, onCreate }
         {client && missing.length > 0 && (
           <p className="mt-2 text-xs rounded-md bg-brass-50 border border-brass-300 text-brass-700 p-2">Faltan datos para facturar: {missing.join(', ')}. El pedido se envía igual; pídale estos datos al cliente y anótelos en la nota del pedido para que administración los complete.</p>
         )}
+        {!client && hints.rutInvalid && <p className="mt-2 text-xs rounded-md bg-red-50 border border-red-200 text-red-800 p-2">{rutProblem(hints.rutInvalid)}</p>}
         {!client && (
           <div className="mt-3 space-y-2">
             {others.length > 0 && (

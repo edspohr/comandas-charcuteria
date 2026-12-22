@@ -21,6 +21,9 @@ const CODE_MESSAGE: Record<string, string> = {
   'invalid-argument':    'Los datos enviados no son válidos.',
 };
 
+export const NO_CONNECTION = 'No pudimos conectar con el servicio. Revise su internet y reintente en un minuto; si sigue igual, avise a soporte.';
+const NO_ANSWER = new Set(['functions/internal', 'functions/unavailable', 'functions/deadline-exceeded', 'functions/unknown', 'functions/cancelled']);
+
 // Recognisable prefixes we know Firestore emits — we hide the SDK-level
 // verbiage and show the friendly line instead.
 const SDK_PREFIXES = [
@@ -33,6 +36,9 @@ export function describeFirestoreError(err: unknown): string {
   if (err instanceof Error) {
     console.error('[firestore]', err);
     const code = (err as FirebaseErrorLike).code;
+    // Funciones del servidor: sin respuesta (caída, corte de red) llegan con un
+    // texto técnico («internal»); los demás códigos ya traen el mensaje en español.
+    if (code?.startsWith('functions/')) return NO_ANSWER.has(code) || !err.message || /^internal$/i.test(err.message) ? NO_CONNECTION : err.message;
     if (code && CODE_MESSAGE[code]) return CODE_MESSAGE[code];
     const msg = err.message ?? '';
     if (SDK_PREFIXES.some((p) => msg.includes(p))) {

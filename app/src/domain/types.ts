@@ -179,7 +179,8 @@ export type OrderKind = 'venta' | 'reposicion' | 'muestras';
 // Cambios de un pedido después de creado (ADR-0018). venta = lo modificó el
 // vendedor; armado = quien arma rebajó (faltó o menos unidades).
 export interface OrderChangeItem { productName: string; formatLabel: string; unit: OrderLine['unit']; sample?: boolean; before: number; after: number }
-export interface OrderChange { at: number; by: string; side: 'venta' | 'armado'; items: OrderChangeItem[]; note?: string; seenBy?: string; seenAt?: number }
+export interface OrderChange { at: number; by: string; side: 'venta' | 'armado'; items: OrderChangeItem[]; details?: string[]; note?: string; seenBy?: string; seenAt?: number }
+// details (22-12): cambios que no son cantidades (fecha, horario, notas).
 // Aviso abierto: el otro lado todavía no lo ha visto.
 export interface ChangeNotice { for: 'venta' | 'armado'; at: number; by: string }
 

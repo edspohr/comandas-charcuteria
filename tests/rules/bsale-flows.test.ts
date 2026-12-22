@@ -65,6 +65,14 @@ describe.skipIf(!emulated)('Bsale: sincronización y vinculación en emulador', 
     await expect(linkPosDocument(api(), settings, 'o1', '123', 'FA-000005', 'admin', false)).rejects.toThrow('ya tiene');
     expect((await db.doc('stock/p__kg').get()).get('storeReserved')).toBe(0);
   });
+  it('acepta la factura de la tienda para un pedido de fábrica y libera la reserva de fábrica', async () => {
+    await seedStock(); await db.doc('stock/p__kg').update({ reserved: 3 }); await db.doc('orders/f1').set(order('f1', 'fabrica'));
+    await linkPosDocument(api(2), settings, 'f1', '123', 'FA-000005', 'admin', false);
+    expect((await db.doc('stock/p__kg').get()).data()).toMatchObject({ reserved: 0, storeReserved: 3 });
+    const o = (await db.doc('orders/f1').get()).data()!;
+    expect(o).toMatchObject({ status: 'facturado', invoiceRef: 'FA-000005' });
+    expect(o.statusHistory.at(-1).note).toContain('emitida en la tienda');
+  });
   it('rechaza otra sucursal y la misma factura para dos pedidos concurrentes', async () => {
     await seedStock(); await db.doc('orders/o1').set(order('o1')); await db.doc('orders/o2').set(order('o2'));
     await expect(linkPosDocument(api(1), settings, 'o1', '123', 'FA-000005', 'admin', false)).rejects.toThrow('sucursal');

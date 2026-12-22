@@ -1,6 +1,7 @@
 import type { Order } from './types';
 import { sampleLabel } from './samples';
 import { windowTimes } from './delivery';
+import { packingNotes } from './packingNotes';
 import { formatQty } from '../lib/format';
 
 // Comanda impresa para pegar en el paquete (visita del 05-11, Fase 3): una
@@ -39,12 +40,21 @@ export function ticketFor(o: Order, names: { seller: string; packer?: string }, 
   rows.push({ kind: 'rule' });
   // Entrega destacada (Eduannis, 11-12): día y horario al tamaño del cliente.
   rows.push({ kind: 'big', text: [dayLabel(o.requestedDate), hours].filter(Boolean).join(' ') });
-  rows.push({ kind: 'text', text: `${mode} · Origen: ${o.stockSource === 'tienda' ? 'TIENDA' : 'FABRICA'}`, bold: true });
+  // Retiro en grande (22-12): se confundía con un despacho.
+  const origin = `Origen: ${o.stockSource === 'tienda' ? 'TIENDA' : 'FABRICA'}`;
+  if (o.deliveryMode === 'retiro') rows.push({ kind: 'big', text: mode }, { kind: 'text', text: origin, bold: true });
+  else rows.push({ kind: 'text', text: `${mode} · ${origin}`, bold: true });
   if (o.deliveryMode !== 'retiro' && o.deliveryAddress) rows.push({ kind: 'text', text: o.deliveryAddress, bold: true });
   const deliveryNote = o.deliveryWindow?.note || (!hours ? o.receivingHours : '') || '';
   if (deliveryNote) rows.push({ kind: 'note', text: deliveryNote });
   rows.push({ kind: 'text', text: `Vendedor: ${names.seller}${names.packer ? ` · Arma: ${names.packer}` : ''}` });
   if (o.changeNotice) rows.push({ kind: 'text', text: '*** PEDIDO MODIFICADO ***', bold: true, center: true });
+  // Indicaciones del pedido (condición especial, aprobación, motivo del cambio).
+  const notes = packingNotes(o);
+  if (notes.length) {
+    rows.push({ kind: 'rule' }, { kind: 'text', text: 'INDICACIONES DEL PEDIDO', bold: true, center: true });
+    for (const n of notes) rows.push({ kind: 'note', text: n });
+  }
   rows.push({ kind: 'rule' });
   for (const l of o.lines) {
     if (l.shortReason) continue;

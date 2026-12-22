@@ -5,16 +5,18 @@ import { ModalShell } from '@/components/ui/Sheet';
 import { confirmPin, PinCancelled } from '@/data/pin';
 import { deleteOrder, editOrderLines } from '@/data/orders';
 import { useProducts } from '@/data/products';
-import type { EditLine } from '@/domain/orderEdit';
+import { editDetails, type EditDelivery, type EditLine } from '@/domain/orderEdit';
+import { parseWindow } from '@/domain/delivery';
 import { lineKey, sampleLabel } from '@/domain/samples';
 import { isSellable, type Order, type Product, type ProductFormat } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
-import { formatQty } from '@/lib/format';
+import { formatDateLong, formatQty, todayInSantiago } from '@/lib/format';
 import { computeLineSubtotal, formatCLP, priceProducts } from '@/lib/pricing';
 import { fold } from '@/lib/text';
 
 // Modificar un pedido antes de facturar (ADR-0018): cambiar cantidades,
-// quitar o agregar productos. Las reservas se reajustan solas y armado ve el
+// quitar o agregar productos y, desde el 22-12, la fecha, el horario y las
+// notas. Las reservas se reajustan solas y armado ve el
 // pedido en naranja con el cambio.
 
 const norm = fold;
@@ -32,6 +34,8 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
   const [fmt, setFmt] = useState<ProductFormat | null>(null);
   const [addQty, setAddQty] = useState('');
   const [note, setNote] = useState('');
+  const [date, setDate] = useState(order.requestedDate);
+  const [window_, setWindow] = useState(() => order.deliveryWindow ?? parseWindow(order.receivingHours) ?? (order.receivingHours ? { note: order.receivingHours } : {}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const samplesOnly = !!order.samplesHolderUid;
@@ -44,6 +48,13 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
 
   const before = new Map(order.lines.map((l) => [lineKey(l), l.qty]));
   const changed = lines.some((l) => before.get(lineKey(l)) !== l.qty) || order.lines.length !== lines.filter((l) => l.qty > 0).length;
+  // Solo se manda la entrega si la persona la cambió.
+  const [deliveryTouched, setDeliveryTouched] = useState(false);
+  const delivery: EditDelivery | undefined = deliveryTouched ? { requestedDate: date || order.requestedDate, window: window_ } : undefined;
+  const details = editDetails(order, lines, delivery);
+  const dateBad = date !== order.requestedDate && date < todayInSantiago();
+  const patchWindow = (p: Partial<typeof window_>) => { setDeliveryTouched(true); setWindow((w) => ({ ...w, ...p })); };
+  const setLineNote = (i: number, notes: string) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, notes } : l)));
 
   function setQty(i: number, v: number) { setLines((ls) => ls.map((l, k) => (k === i ? { ...l, qty: Math.max(0, v) } : l))); }
 
@@ -65,7 +76,7 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
     setBusy(true); setError(null);
     try {
       await confirmPin('modificar_pedido', `Modificar ${order.id}`, order.id);
-      await editOrderLines(order.id, lines, uid, note);
+      await editOrderLines(order.id, lines, uid, note, delivery);
       onClose();
     } catch (e) { if (!(e instanceof PinCancelled)) setError(e instanceof Error && !('code' in e) ? e.message : describeFirestoreError(e)); setBusy(false); }
   }
@@ -76,7 +87,8 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
         {order.status === 'armado' && <p className="text-xs rounded-md bg-orange-50 border border-orange-200 text-orange-900 p-2">El pedido ya está armado: al modificarlo vuelve a «En armado» para empacar el cambio.</p>}
         <ul className="card divide-y divide-charcoal-100">
           {lines.map((l, i) => (
-            <li key={lineKey(l)} className={'p-3 flex items-center gap-3 ' + (l.qty === 0 ? 'opacity-50' : '')}>
+            <li key={lineKey(l)} className={'p-3 ' + (l.qty === 0 ? 'opacity-50' : '')}>
+              <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className={'text-sm text-charcoal-900 ' + (l.qty === 0 ? 'line-through' : '')}>{l.sample && <SampleTag />}{l.productName}</p>
                 <p className="text-[11px] text-charcoal-400">{l.formatLabel}{before.has(lineKey(l)) && before.get(lineKey(l)) !== l.qty ? ` · antes ${l.sample ? sampleLabel({ qty: before.get(lineKey(l))!, unit: l.unit }) : formatQty(before.get(lineKey(l))!, l.unit)}` : ''}{!before.has(lineKey(l)) ? ' · nuevo' : ''}</p>
@@ -91,6 +103,8 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
               {l.qty > 0
                 ? <button type="button" onClick={() => setQty(i, 0)} className="text-xs underline text-red-700">Quitar</button>
                 : <button type="button" onClick={() => setQty(i, before.get(lineKey(l)) ?? 1)} className="text-xs underline text-charcoal-500">Volver</button>}
+              </div>
+              {l.qty > 0 && <input value={l.notes ?? ''} onChange={(e) => setLineNote(i, e.target.value)} placeholder="Nota para armado (corte, envase, trozos…)" aria-label={`Nota de ${l.productName}`} className="field h-9 text-xs mt-2" />}
             </li>
           ))}
         </ul>
@@ -122,15 +136,26 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
           </div>
         )}
 
+        <div className="card p-3 space-y-2">
+          <p className="eyebrow">Entrega</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <input type="date" aria-label="Fecha de entrega" value={date} min={todayInSantiago()} onChange={(e) => { setDeliveryTouched(true); setDate(e.target.value); }} className={'field h-10 text-sm col-span-2 ' + (dateBad || !date ? 'border-red-400' : '')} />
+            <input type="time" aria-label="Desde" value={window_.from ?? ''} onChange={(e) => patchWindow({ from: e.target.value })} className="field h-10 text-sm" />
+            <input type="time" aria-label="Hasta" value={window_.to ?? ''} onChange={(e) => patchWindow({ to: e.target.value })} className="field h-10 text-sm" />
+          </div>
+          <input value={window_.note ?? ''} onChange={(e) => patchWindow({ note: e.target.value })} aria-label="Nota de entrega" placeholder="Nota de entrega: «en la mañana», tocar timbre…" className="field h-10 text-sm" />
+          {dateBad ? <p className="text-xs text-red-700">La fecha ya pasó.</p> : date && <p className="text-xs text-charcoal-400 first-letter:uppercase">{formatDateLong(date)}</p>}
+        </div>
+
         <div>
-          <label className="eyebrow block mb-1.5">Motivo (opcional)</label>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: el cliente pidió 2 más de coppa" className="field h-10 text-sm" />
+          <label className="eyebrow block mb-1.5">Comentario para armado (opcional)</label>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: el cliente pidió 2 más de coppa. Sale impreso en la comanda" className="field h-10 text-sm" />
         </div>
         {error && <div className="rounded-md bg-red-50 border border-red-200 text-red-800 p-2 text-sm">{error}</div>}
         <p className="text-xs text-charcoal-300">Las reservas de stock se reajustan solas. Armado ve el pedido destacado con el cambio.</p>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">Cancelar</Button>
-          <Button onClick={save} disabled={busy || !changed || !lines.some((l) => l.qty > 0)} className="flex-1">{busy ? 'Guardando…' : 'Guardar cambios'}</Button>
+          <Button onClick={save} disabled={busy || dateBad || !date || (!changed && !details.length && !note.trim()) || !lines.some((l) => l.qty > 0)} className="flex-1">{busy ? 'Guardando…' : 'Guardar cambios'}</Button>
         </div>
       </div>
     </ModalShell>

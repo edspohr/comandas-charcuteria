@@ -35,6 +35,7 @@ export interface BsaleDocument {
   totalCLP: number;
   details: BsaleDocumentDetail[];
   reference?: string;      // free-text reference the cashier typed (often the PED id)
+  state?: number;          // 0 = vigente (espejo real)
   linkedOrderId?: string;  // app-side: which pedido consumed this document
 }
 

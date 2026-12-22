@@ -4,7 +4,7 @@ import { ModalShell } from '@/components/ui/Sheet';
 import { createClientQuick, useClients } from '@/data/clients';
 import { describeFirestoreError } from '@/lib/errors';
 import { duplicateClient, searchClients } from '@/domain/clientSearch';
-import { isValidRut } from '@/lib/rut';
+import { cleanRut, rutProblem } from '@/lib/rut';
 import type { Client, DeliveryMode } from '@/domain/types';
 import type { ClientHints } from '@/domain/parse/client';
 
@@ -20,7 +20,7 @@ export default function NuevoClienteDialog({ initial, uid, onClose, onCreated }:
   const { clients, loading: clientsLoading, error: clientsError } = useClients();
   const [fantasyName, setFantasyName] = useState(initial?.fantasyName ?? '');
   const [name, setName] = useState(initial?.name ?? '');
-  const [rut, setRut] = useState(initial?.rut ?? '');
+  const [rut, setRut] = useState(initial?.rut ?? initial?.rutInvalid ?? '');
   const [giro, setGiro] = useState('');
   const [address, setAddress] = useState(initial?.address ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
@@ -33,12 +33,13 @@ export default function NuevoClienteDialog({ initial, uid, onClose, onCreated }:
 
   const duplicate = duplicateClient(clients, { name, fantasyName, rut });
   const candidates = searchClients(clients, rut.trim() || fantasyName || name, 4);
-  const rutOk = !rut.trim() || isValidRut(rut);
+  const rutError = rutProblem(rut);
+  const rutOk = !rutError;
   const complete = !!(rut.trim() && rutOk && (name.trim() || fantasyName.trim()) && address.trim() && giro.trim());
 
   async function submit() {
     if (fantasyName.trim().length < 2) { setError('Indique el nombre del cliente'); return; }
-    if (!rutOk) { setError('El RUT no es válido'); return; }
+    if (!rutOk) { setError(rutError); return; }
     setBusy(true); setError(null);
     try {
       const c = await createClientQuick({ fantasyName, name, rut, giro, address, contactPhone: phone, email, receivingHours: hours, deliveryMode, notes }, uid);
@@ -61,6 +62,7 @@ export default function NuevoClienteDialog({ initial, uid, onClose, onCreated }:
           <Field label="RUT"><input value={rut} onChange={(e) => setRut(e.target.value)} placeholder="76.888.111-2" className={'field h-10 text-sm ' + (!rutOk ? 'border-red-400' : '')} /></Field>
           <Field label="Teléfono"><input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+56 9 …" className="field h-10 text-sm" /></Field>
         </div>
+        {rutError && cleanRut(rut).length >= 8 && <p className="text-xs text-red-700" role="alert">{rutError} Si aún no lo tiene, deje el RUT vacío y cree el cliente igual.</p>}
         <Field label="Razón social (para facturar)"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Si difiere del nombre" className="field h-10 text-sm" /></Field>
         <Field label="Giro"><input value={giro} onChange={(e) => setGiro(e.target.value)} placeholder="Restaurante, hotelería, minimarket…" className="field h-10 text-sm" /></Field>
         <Field label="Dirección de entrega"><input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Calle 123, Comuna" className="field h-10 text-sm" /></Field>

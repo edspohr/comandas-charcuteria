@@ -9,8 +9,10 @@ interface Order { id: string; status: string; stockSource?: 'fabrica' | 'tienda'
 const normRut = (r: string) => r.replace(/[^0-9kK]/g, '').toUpperCase();
 export function validateDocument(order: Order, d: { number: string; officeId: number; state: number; type: string; clientRut?: string }, s: BsaleSettings, wanted: string) {
   if (d.number !== wanted || d.state !== 0 || !['factura', 'boleta'].includes(d.type)) throw new HttpsError('failed-precondition', 'El documento no es una factura o boleta vigente de Bsale.');
-  const office = order.stockSource === 'tienda' ? s.storeOfficeId : s.factoryOfficeId;
-  if (!office || d.officeId !== office) throw new HttpsError('failed-precondition', 'La sucursal de la factura debe coincidir con el origen del stock del pedido.');
+  // Pedido de fábrica: se acepta también la factura emitida en la tienda
+  // (22-12): la caja factura ahí pedidos que armó la fábrica. Al revés no.
+  const offices = order.stockSource === 'tienda' ? [s.storeOfficeId] : [s.factoryOfficeId, s.storeOfficeId];
+  if (!offices.some((o) => o && o === d.officeId)) throw new HttpsError('failed-precondition', 'La sucursal de la factura no corresponde al origen del stock del pedido.');
   if (order.clientSnapshot.rut && d.clientRut && normRut(order.clientSnapshot.rut) !== normRut(d.clientRut)) throw new HttpsError('failed-precondition', 'El RUT del documento no coincide con el cliente del pedido.');
 }
 
@@ -59,6 +61,7 @@ export async function linkPosDocument(api: BsaleApi, s: BsaleSettings, orderId: 
     const stocks = keys.size ? await tx.getAll(...[...keys].map(k => db.doc(`stock/${k}`))) : [];
     const field = order.stockSource === 'tienda' ? 'storeReserved' : 'reserved';
     const now = Date.now();
+    const otherOffice = order.stockSource !== 'tienda' && mirror.officeId === s.storeOfficeId;
     for (const stock of stocks) {
       if (!stock.exists) continue;
       if ((stock.get('balanceReadStartedAt') ?? 0) > balanceReadStartedAt) throw new HttpsError('aborted', 'Llegó una lectura más reciente de stock. Vuelva a vincular.');
@@ -69,7 +72,7 @@ export async function linkPosDocument(api: BsaleApi, s: BsaleSettings, orderId: 
     tx.update(ref, {
       status: late ? order.status : 'facturado', invoiceRef: number, bsaleDocumentId: documentId, updatedAt: now,
       lines: order.lines.map(l => ({ ...l, reservedQty: 0 })),
-      statusHistory: [...order.statusHistory, { status: late ? order.status : 'facturado', by, at: now, note: number }],
+      statusHistory: [...order.statusHistory, { status: late ? order.status : 'facturado', by, at: now, note: otherOffice ? `${number} · emitida en la tienda` : number }],
     });
     for (const l of order.lines.filter(l => l.reservedQty > 0)) {
       const mv = db.collection('stockMovements').doc();

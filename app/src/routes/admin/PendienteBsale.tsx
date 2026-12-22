@@ -14,7 +14,7 @@ import { consumeSamplesAfterInvoice } from '@/data/orders';
 import { markSamplesLoadedManually, markTransferLoadedManually, useOrdersAwaitingDocument, useProductionToLoad, useSamplesToRegister, useTransfersToRegister } from '@/data/pendienteBsale';
 import { markLoadedInBsale } from '@/data/productionLog';
 import { PinCancelled } from '@/data/pin';
-import { suggestDocument } from '@/domain/linking';
+import { documentsSince, suggestDocuments, suggestionHint } from '@/domain/linking';
 import { can } from '@/domain/permissions';
 import { ORDER_STATUS_LABEL, type Order } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
@@ -40,7 +40,7 @@ export default function PendienteBsale() {
   const canAct = can(role, 'order.link');
   const { settings } = useBsaleSettings();
   const { orders, loading } = useOrdersAwaitingDocument();
-  const { documents } = useBsaleDocuments({ limit: 150 });
+  const { documents } = useBsaleDocuments({ since: useMemo(() => documentsSince(orders), [orders]), limit: 1 });
   const production = useProductionToLoad();
   const samples = useSamplesToRegister();
   const transfers = useTransfersToRegister();
@@ -53,7 +53,7 @@ export default function PendienteBsale() {
   const since = useMemo(() => Date.now() - ERROR_WINDOW_MS, []);
   const failed = writes.filter((w) => w.status === 'error' && w.at >= since);
   const toReview = clients.filter((c) => c.needsReview).length;
-  const withSuggestion = useMemo(() => orders.map((o) => ({ o, d: suggestDocument(o, documents) })), [orders, documents]);
+  const withSuggestion = useMemo(() => { const m = suggestDocuments(orders, documents, settings); return orders.map((o) => ({ o, s: m.get(o.id) })); }, [orders, documents, settings]);
   const writesOn = settings.enabled && settings.writesEnabled;
 
   async function run(id: string, fn: () => Promise<unknown>) {
@@ -73,10 +73,10 @@ export default function PendienteBsale() {
       </header>
       {error && <ErrorBanner message={error} />}
 
-      <Section title="Pedidos sin documento" count={orders.length} hint="Emita en el POS de Bsale con los pesos del armado. Si Comandas encuentra el documento (referencia, o mismo RUT y total parecido), lo sugiere: confírmelo con su PIN.">
+      <Section title="Pedidos sin documento" count={orders.length} hint="Emita en el POS de Bsale con los pesos del armado. Comandas busca la factura del mismo cliente que mejor calza con el pedido y la propone: revise el monto y confírmela con su PIN. Si no es esa, toque «Otra».">
         {loading ? <Empty>Cargando…</Empty> : orders.length === 0 ? <Empty>Todos los pedidos armados tienen su documento.</Empty> : (
           <ul className="divide-y divide-charcoal-100 card">
-            {withSuggestion.map(({ o, d }) => (
+            {withSuggestion.map(({ o, s }) => (
               <li key={o.id} className="p-3 flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0">
                   <p className="text-sm">
@@ -84,12 +84,12 @@ export default function PendienteBsale() {
                     <span className="font-semibold text-charcoal-900">{o.clientSnapshot.fantasyName ?? o.clientSnapshot.name}</span>
                   </p>
                   <p className="text-xs text-charcoal-500">{ORDER_STATUS_LABEL[o.status]} · entrega {formatDateShort(o.requestedDate)}{windowTimes(o.deliveryWindow) ? ` ${windowTimes(o.deliveryWindow)}` : ''} · {o.deliveryMode === 'retiro' ? 'retiro' : o.deliveryAddress ?? 'despacho'}{orderGrandTotal(o) ? ` · ${formatCLP(orderGrandTotal(o))}` : ''}</p>
-                  {d && <p className="text-xs mt-1"><Pill tone="warn">Sugerido</Pill> <span className="font-mono">{d.number}</span> · {formatCLP(d.totalCLP)} · {new Date(d.emittedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</p>}
+                  {s && <p className="text-xs mt-1"><Pill tone={s.level === 'segura' ? 'ok' : 'warn'}>{s.level === 'segura' ? 'Calza' : 'Probable'}</Pill> <span className="font-mono">{s.d.number}</span> · {suggestionHint(s)}</p>}
                 </div>
                 {canAct && (
                   <div className="flex gap-2 shrink-0">
-                    {d && <Button size="sm" disabled={busy != null} onClick={() => run(o.id, () => linkDocumentWithPin(o, d, uid))}>{busy === o.id ? '…' : `Confirmar ${d.number}`}</Button>}
-                    <Button size="sm" variant={d ? 'ghost' : 'secondary'} disabled={busy != null} onClick={() => setLinking(o)}>{d ? 'Otro' : 'Vincular'}</Button>
+                    {s && <Button size="sm" disabled={busy != null} onClick={() => run(o.id, () => linkDocumentWithPin(o, s.d, uid))}>{busy === o.id ? '…' : `Confirmar ${s.d.number}`}</Button>}
+                    <Button size="sm" variant={s ? 'ghost' : 'secondary'} disabled={busy != null} onClick={() => setLinking(o)}>{s ? 'Otra' : 'Vincular'}</Button>
                   </div>
                 )}
               </li>
@@ -171,7 +171,7 @@ export default function PendienteBsale() {
         {toReview === 0 ? <Empty>Sin clientes por revisar.</Empty> : <Link to="/clientes?filtro=revision" className="text-sm underline text-charcoal-700">Ver los {toReview} clientes en Clientes → Por revisar</Link>}
       </Section>
 
-      {linking && <VincularDocumentoDialog order={linking} uid={uid} onClose={() => setLinking(null)} />}
+      {linking && <VincularDocumentoDialog order={linking} uid={uid} suggestion={withSuggestion.find((x) => x.o.id === linking.id)?.s} onClose={() => setLinking(null)} />}
     </div>
   );
 }

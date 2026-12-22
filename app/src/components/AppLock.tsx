@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUsageTracking } from '@/data/usage';
+import { describeFirestoreError } from '@/lib/errors';
 import Button from '@/components/ui/Button';
 import { isLocked, markUnlocked, signOut, touchActivity, useCurrentUser } from '@/data/auth';
 import { RESPONSIBILITY_TEXT, setOwnPin, unlockWithPin } from '@/data/pin';
@@ -67,7 +68,7 @@ function CreatePin({ name, disabled, onDone }: { name: string; disabled: boolean
     e.preventDefault();
     if (!valid) return;
     setBusy(true); setError(null);
-    try { await setOwnPin(pin); onDone(); } catch (err) { setError((err as Error).message); setBusy(false); }
+    try { await setOwnPin(pin); onDone(); } catch (err) { setError(describeFirestoreError(err)); setBusy(false); }
   }
   return (
     <form onSubmit={submit} className="w-full max-w-sm bg-cream-50 rounded-xl shadow-lift p-6 space-y-4">
@@ -98,7 +99,7 @@ function Unlock({ name, email, onDone }: { name: string; email: string; onDone: 
     e.preventDefault();
     if (!/^\d{4}$/.test(pin) || busy) return;
     setBusy(true); setError(null);
-    try { await unlockWithPin(pin); onDone(); } catch (err) { setError((err as Error).message); setPin(''); setBusy(false); }
+    try { await unlockWithPin(pin); onDone(); } catch (err) { setError(describeFirestoreError(err)); setPin(''); setBusy(false); }
   }
   return (
     <form onSubmit={submit} className="w-full max-w-xs bg-cream-50 rounded-xl shadow-lift p-6 space-y-4">

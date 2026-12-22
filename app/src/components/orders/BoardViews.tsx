@@ -1,4 +1,5 @@
 import { windowTimes } from '@/domain/delivery';
+import { packingNotes } from '@/domain/packingNotes';
 import SampleTag from './SampleTag';
 import { sampleLabel } from '@/domain/samples';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -205,6 +206,18 @@ export function DeliveryBlock({ order, className = '' }: { order: Order; classNa
   );
 }
 
+// Indicaciones que escribió el vendedor o Ciro: las mismas que salen impresas.
+export function PackingNotesBox({ order, className = '' }: { order: Order; className?: string }) {
+  const notes = packingNotes(order);
+  if (!notes.length) return null;
+  return (
+    <section className={'rounded-md border border-brass-400 bg-brass-50 p-3 ' + className}>
+      <p className="eyebrow mb-1">Indicaciones del pedido</p>
+      {notes.map((n) => <p key={n} className="text-sm font-medium text-charcoal-900 whitespace-pre-line">› {n}</p>)}
+    </section>
+  );
+}
+
 // ---------- Detalle lateral ----------
 
 export function OrderDrawer({ order, tone, action, onAction, onClose, detailTo, showMoney }: {
@@ -250,6 +263,7 @@ export function OrderDrawer({ order, tone, action, onAction, onClose, detailTo, 
           </ul>
           <p className="text-xs text-charcoal-500 mt-1.5 flex justify-between"><span>{kg ? `${formatQty(kg, 'kg')} en total` : ''}</span>{showMoney && orderGrandTotal(order) ? <strong className="text-charcoal-900">{formatCLP(orderGrandTotal(order))}</strong> : null}</p>
         </section>
+        <PackingNotesBox order={order} />
         <DeliveryBlock order={order} />
         {order.invoiceRef && <section className="text-xs"><p className="eyebrow mb-1">Documento</p>{order.invoiceRef}{(order as Order & { invoiceUrl?: string }).invoiceUrl ? <> · <a className="underline" href={(order as Order & { invoiceUrl?: string }).invoiceUrl} target="_blank" rel="noreferrer">PDF</a></> : null}</section>}
         <section>

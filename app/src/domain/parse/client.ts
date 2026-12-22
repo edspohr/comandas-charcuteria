@@ -8,6 +8,7 @@ export interface ClientHints {
   fantasyName?: string;
   name?: string;        // razón social
   rut?: string;
+  rutInvalid?: string;  // venía en el mensaje pero el dígito no calza
   phone?: string;
   email?: string;
   address?: string;
@@ -37,6 +38,7 @@ export function extractClientHints(text: string): ClientHints {
   if (rut) {
     const raw = `${rut[1]}-${rut[2]}`;
     if (isValidRut(raw)) h.rut = formatRut(cleanRut(raw));
+    else h.rutInvalid = formatRut(cleanRut(raw));
   }
   const phone = text.match(PHONE_RE);
   if (phone) h.phone = `+56 ${phone[2].replace(/\s/g, '').replace(/^(9)(\d{4})(\d{4})$/, '$1 $2 $3')}`;

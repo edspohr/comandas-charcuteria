@@ -22,7 +22,7 @@ import { describeFirestoreError } from '@/lib/errors';
 import { computeLineSubtotal, priceFormat } from '@/lib/pricing';
 import { DOCUMENTS_PATH, isRealBsale } from '@/integrations/bsale/client';
 import { hasSamples, isSampleOnly, isSellerSamplesClientId, lineKey } from '@/domain/samples';
-import { isEditable, packingReductions, planLineEdit, type EditLine } from '@/domain/orderEdit';
+import { editDetails, isEditable, packingReductions, planLineEdit, type EditDelivery, type EditLine } from '@/domain/orderEdit';
 import { formatWindow, windowFilled, type DeliveryWindow } from '@/domain/delivery';
 import { autoReasons, EXCEPTION_KINDS, type Approval, type ExceptionKind } from '@/domain/exceptions';
 import type { DocumentReference, Transaction } from 'firebase/firestore';
@@ -763,7 +763,7 @@ export function useMyOrders(vendedorUid: string): { orders: Order[]; loading: bo
 // El vendedor (o superAdmin) cambia las líneas antes de facturar. Reajusta
 // reservas en la misma transacción, deja el cambio en el historial y abre el
 // aviso para armado. Un pedido armado vuelve a «en armado».
-export async function editOrderLines(orderId: string, next: EditLine[], by: string, note?: string): Promise<{ changed: number; anyPending: boolean }> {
+export async function editOrderLines(orderId: string, next: EditLine[], by: string, note?: string, delivery?: EditDelivery): Promise<{ changed: number; anyPending: boolean }> {
   if (!next.some((l) => l.qty > 0)) throw new Error('El pedido quedaría vacío. Para cancelarlo use Anular o Eliminar.');
   const orderRef = doc(db, 'orders', orderId);
   return runTransaction(db, async (tx) => {
@@ -775,7 +775,9 @@ export async function editOrderLines(orderId: string, next: EditLine[], by: stri
     const reads = await readStocks(tx, [...order.lines, ...next]);
     const available = new Map([...reads].map(([id, r]) => [id, r.prev ? sourceAvailable(r.prev, order.stockSource) : 0]));
     const plan = planLineEdit(order.lines, next, available);
-    if (plan.items.length === 0 && JSON.stringify(plan.lines) === JSON.stringify(order.lines)) return { changed: 0, anyPending: plan.anyPending };
+    const details = editDetails(order, next, delivery);
+    const linesChanged = plan.items.length > 0 || JSON.stringify(plan.lines) !== JSON.stringify(order.lines);
+    if (!linesChanged && !details.length && !note?.trim()) return { changed: 0, anyPending: plan.anyPending };
 
     const now = Date.now();
     for (const [id, delta] of plan.reserveDelta) {
@@ -788,22 +790,25 @@ export async function editOrderLines(orderId: string, next: EditLine[], by: stri
     }
     // Before packing the status follows stock; once packing started it stays
     // in (or goes back to) en_armado so the new quantities get packed.
-    const status: OrderStatus = order.status === 'en_armado' || order.status === 'armado'
+    // Un cambio solo de fecha u horario no obliga a volver a empacar.
+    const status: OrderStatus = !linesChanged ? order.status : order.status === 'en_armado' || order.status === 'armado'
       ? 'en_armado'
       : order.status === 'recibido' ? 'recibido' : plan.anyPending ? 'confirmado_parcial' : 'confirmado';
     const totalCLP = plan.lines.reduce((s, l) => s + (l.subtotalCLP ?? 0), 0);
     for (const l of plan.lines) for (const k of Object.keys(l) as Array<keyof OrderLine>) if (l[k] === undefined) delete l[k];
-    const historyNote = `Modificado: ${plan.items.map((i) => `${i.productName} ${i.before}→${i.after}`).join(', ')}`.slice(0, 300);
+    const historyNote = `Modificado: ${[...plan.items.map((i) => `${i.productName} ${i.before}→${i.after}`), ...details].join(', ')}`.slice(0, 300);
     tx.update(orderRef, {
       lines: plan.lines,
       totalCLP,
       status,
+      ...(delivery ? { requestedDate: delivery.requestedDate } : {}),
+      ...(delivery && windowFilled(delivery.window) ? { deliveryWindow: stripEmpty(delivery.window), receivingHours: formatWindow(delivery.window) } : {}),
       updatedAt: now,
-      changes: [...(order.changes ?? []), { at: now, by, side: 'venta', items: plan.items, ...(note?.trim() ? { note: note.trim().slice(0, 200) } : {}) }],
+      changes: [...(order.changes ?? []), { at: now, by, side: 'venta', items: plan.items, ...(details.length ? { details } : {}), ...(note?.trim() ? { note: note.trim().slice(0, 200) } : {}) }],
       changeNotice: { for: 'armado', at: now, by },
       statusHistory: [...order.statusHistory, { status, by, at: now, note: historyNote }],
     });
-    return { changed: plan.items.length, anyPending: plan.anyPending };
+    return { changed: plan.items.length + details.length, anyPending: plan.anyPending };
   });
 }
 

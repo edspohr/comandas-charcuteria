@@ -20,7 +20,7 @@ export function canAckChange(o: Order, role: Role, uid: string): boolean {
 
 const qty = (i: OrderChangeItem, n: number) => (i.sample && i.unit === 'kg' ? `${Math.round(n * 1000)} g` : formatQty(n, i.unit));
 
-export function ChangeItems({ items, compact = false }: { items: OrderChangeItem[]; compact?: boolean }) {
+export function ChangeItems({ items, details = [], compact = false }: { items: OrderChangeItem[]; details?: string[]; compact?: boolean }) {
   return (
     <ul className={compact ? 'space-y-0.5' : 'space-y-1'}>
       {items.map((i, k) => {
@@ -34,6 +34,7 @@ export function ChangeItems({ items, compact = false }: { items: OrderChangeItem
           </li>
         );
       })}
+      {details.map((d) => <li key={d} className={(compact ? 'text-[11px] ' : 'text-xs ') + 'font-semibold text-orange-900'}>● {d}</li>)}
     </ul>
   );
 }
@@ -57,7 +58,7 @@ export function ChangeNoticeBox({ order, role, uid, nameOf }: { order: Order; ro
         </div>
         {canAckChange(order, role, uid) && <Button size="sm" onClick={ack} disabled={busy}>{busy ? '…' : 'Visto'}</Button>}
       </div>
-      <div className="mt-2"><ChangeItems items={c.items} /></div>
+      <div className="mt-2"><ChangeItems items={c.items} details={c.details} /></div>
       {c.side === 'armado' && order.createdBy === uid && <p className="text-[11px] text-charcoal-600 mt-2">Avísele al cliente lo que no va en el pedido.</p>}
       {error && <p className="text-xs text-red-700 mt-2">{error}</p>}
     </div>
@@ -74,7 +75,7 @@ export function ChangesHistory({ order, nameOf }: { order: Order; nameOf: (uid: 
         {[...order.changes].reverse().map((c, i) => (
           <li key={i}>
             <p className="text-[11px] text-charcoal-500">{c.side === 'venta' ? 'Vendedor' : 'Armado'} · {nameOf(c.by)} · {new Date(c.at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}{c.note ? ` · ${c.note}` : ''}{c.seenBy ? ` · visto por ${nameOf(c.seenBy)}` : ''}</p>
-            <ChangeItems items={c.items} />
+            <ChangeItems items={c.items} details={c.details} />
           </li>
         ))}
       </ol>

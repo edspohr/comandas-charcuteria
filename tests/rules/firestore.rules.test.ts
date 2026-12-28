@@ -399,6 +399,20 @@ describe('reporte de adopción', () => {
   });
 });
 
+describe('bitácora de envíos', () => {
+  const issue = (by: string, over: Record<string, unknown> = {}) => ({ by, at: 1, stage: 'pedido', outcome: 'sin_respuesta', ms: 30000, requestId: 'r', code: '', message: '', online: true, network: '4g', build: 'x', device: 'x', ...over });
+  it('quien vende agrega a su nombre; no edita, no suplanta y no lee', async () => {
+    const db = as('u', 'vendedor');
+    await assertSucceeds(setDoc(doc(db, 'sendIssues/a'), issue('u')));
+    await assertFails(setDoc(doc(db, 'sendIssues/a'), issue('u', { ms: 1 })));
+    await assertFails(setDoc(doc(db, 'sendIssues/b'), issue('otro')));
+    await assertFails(setDoc(doc(db, 'sendIssues/c'), issue('u', { extra: 1 })));
+    await assertFails(getDoc(doc(db, 'sendIssues/a')));
+    await assertFails(setDoc(doc(as('r', 'reparto'), 'sendIssues/d'), issue('r')));
+    await assertSucceeds(getDoc(doc(as('s', 'superAdmin'), 'sendIssues/a')));
+  });
+});
+
 describe('catálogo de procesos', () => {
   const proc = (uid: string, over: Record<string, unknown> = {}) => ({ id: 'p-1', name: 'Jamón cocido', refLabel: '50 kg', note: '', active: true, inputs: [{ supplyId: 's-1', qty: 50 }], outputs: [], expectedYieldPct: 82, createdAt: 1, createdBy: uid, updatedAt: 1, updatedBy: uid, ...over });
   it('producción, administración y superAdmin lo mantienen; consultor solo lee; vendedor no ve', async () => {

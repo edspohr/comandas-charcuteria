@@ -54,7 +54,7 @@ export async function withPin<T>(reason: string, call: (pin?: string) => Promise
   throw new Error('Demasiados intentos de PIN.');
 }
 
-const verifyFn = httpsCallable<{ action: string; ref?: string; pin?: string }, { ok: true }>(functions, 'verifyPin');
+const verifyFn = httpsCallable<{ action: string; ref?: string; pin?: string }, { ok: true }>(functions, 'verifyPin', { timeout: 30_000 });
 
 // Important actions that run in the app (anular, vincular, despachar sin
 // factura, salidas): confirm the person's PIN on the server first.

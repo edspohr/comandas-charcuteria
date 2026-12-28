@@ -4,7 +4,9 @@ import { useCatalogMap } from '@/data/catalogMap';
 import { usualFormats, usualFromBsale } from '@/domain/usualFormats';
 import { withDraftFormats } from '@/domain/orderDraft';
 import { stockForSource, type StockSource } from '@/domain/stockSource';
-import { confirmPin } from '@/data/pin';
+import { confirmPin, PinCancelled } from '@/data/pin';
+import { logSendIssue } from '@/data/sendIssues';
+import { SendTimeout, SLOW_SEND_MS, withTimeout } from '@/domain/orderSend';
 import NewOrderTabs from '@/components/orders/NewOrderTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -127,9 +129,18 @@ export default function NuevoPedido() {
     if (draft.exceptionOn && !draft.exceptionNote?.trim()) { setError('Describa la condición especial para que Ciro pueda aprobarla.'); return; }
     setSubmitting(true);
     setError(null);
+    // El id del envío queda en el borrador antes de salir: aunque se cierre la
+    // app, el reintento es el mismo envío y no crea un segundo pedido.
+    const requestId = draft.requestId ?? crypto.randomUUID();
+    if (!draft.requestId) { setDraft((d) => ({ ...d, requestId })); saveDraft(uid, { ...draft, requestId }); }
+    let stage: 'pin' | 'pedido' = 'pin';
+    let startedAt = Date.now();
     try {
       await confirmPin('crear_pedido', `${client.isInternalShop ? 'Enviar reposición' : 'Enviar pedido'} · ${client.fantasyName ?? client.name}`);
-      const res = await createOrder(uid, {
+      stage = 'pedido';
+      startedAt = Date.now();
+      const sending = createOrder(uid, {
+        requestId,
         stockSource: draft.stockSource ?? 'fabrica',
         client,
         lines: draft.lines,
@@ -145,11 +156,19 @@ export default function NuevoPedido() {
         ...(draft.deliveryMode === 'despacho' && draft.shippingCarrier && draft.shippingAmount != null ? { shipping: { carrier: draft.shippingCarrier, amountCLP: draft.shippingAmount, ...((draft.shippingComuna ?? comunaFromAddress(draft.deliveryAddress || client.address)) ? { comuna: draft.shippingComuna ?? comunaFromAddress(draft.deliveryAddress || client.address) } : {}) } } : {}),
         ...(draft.opportunityId && linkedOpp ? { opportunityId: draft.opportunityId } : {}),
       });
+      const res = await withTimeout(sending).catch((e) => {
+        // Si la respuesta llega tarde, se avisa en vez de dejar la duda.
+        if (e instanceof SendTimeout) sending.then((r) => setError(`Listo: el pedido quedó grabado como ${r.orderId}. Toque «Enviar» para cerrar este borrador; no se duplica.`), () => undefined);
+        throw e;
+      });
+      const ms = Date.now() - startedAt;
+      if (ms > SLOW_SEND_MS) logSendIssue(uid, { stage, outcome: 'lento', ms, requestId });
       clearDraft(uid);
       navigate('/tablero', {
         state: { justCreated: res.orderId, status: res.status, parcialLines: res.parcialLines, awaitingApproval: res.awaitingApproval },
       });
     } catch (e: unknown) {
+      if (!(e instanceof PinCancelled)) logSendIssue(uid, { stage, outcome: e instanceof SendTimeout ? 'sin_respuesta' : 'error', ms: Date.now() - startedAt, requestId, error: e });
       setError(describeFirestoreError(e));
       setSubmitting(false);
     }

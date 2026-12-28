@@ -172,6 +172,20 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Envíos de pedido con problemas (28-12): solo se agregan, a nombre propio.
+    match /sendIssues/{id} {
+      allow read:   if isSuperAdmin() || role() == 'consultor';
+      allow create: if canCreateOrder()
+        && request.resource.data.keys().hasOnly(['by', 'at', 'stage', 'outcome', 'ms', 'requestId', 'code', 'message', 'online', 'network', 'build', 'device'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.at is number
+        && request.resource.data.stage in ['pin', 'pedido']
+        && request.resource.data.outcome in ['error', 'sin_respuesta', 'lento']
+        && request.resource.data.message is string && request.resource.data.message.size() <= 300
+        && request.resource.data.device is string && request.resource.data.device.size() <= 200;
+      allow update, delete: if false;
+    }
+
     match /invites/{email} {
       allow read:  if isSuperAdmin() || role() == 'consultor';
       allow write: if false;

@@ -50,6 +50,15 @@ describe.skipIf(!emulated)('Bsale: sincronización y vinculación en emulador', 
     await syncStock(empty, settings);
     expect((await db.doc('stock/p__kg').get()).data()).toMatchObject({ onHand: 0, reserved: 2, storeOnHand: 0, storeReserved: 3 });
   });
+  it('no reescribe el stock que no cambió, pero sí avisa si quedó comprometido', async () => {
+    await seedStock();
+    await syncStock(api(), settings);
+    await db.doc('stock/p__kg').update({ reserved: 11 });
+    const before = (await db.doc('stock/p__kg').get()).updateTime!.toMillis();
+    const again = await syncStock(api(), settings);
+    expect((await db.doc('stock/p__kg').get()).updateTime!.toMillis()).toBe(before);
+    expect(again).toMatchObject({ updated: 0, compromised: ['p__kg'] });
+  });
   it('la reserva FIFO de tienda no usa el stock de fábrica', async () => {
     await seedStock();
     await db.doc('orders/pending').set({ ...order('pending'), status: 'confirmado_parcial', lines: [{ productId: 'p', formatId: 'kg', reservedQty: 0, pendingProductionQty: 4 }] });

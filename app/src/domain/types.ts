@@ -216,6 +216,9 @@ export interface Order {
   assignedPackerId?: string;
   statusHistory: StatusEvent[];
   invoiceRef?: string;
+  // Envío desde la app (28-12): evita duplicar el pedido al reintentar.
+  requestId?: string;
+  requestFingerprint?: string;
   // Id of the Bsale document (factura/boleta emitted at the POS) that was
   // linked to this order. The number lives in invoiceRef for display.
   bsaleDocumentId?: string;

@@ -38,6 +38,8 @@ export interface Draft {
   shippingComuna?: string;
   // Último valor sugerido: si el vendedor no lo cambió, se actualiza solo.
   shippingSuggested?: number;
+  // Se fija al primer envío; el reintento usa el mismo y no duplica.
+  requestId?: string;
   step: number;
 }
 

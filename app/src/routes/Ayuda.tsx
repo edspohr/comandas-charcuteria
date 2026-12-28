@@ -27,6 +27,7 @@ const GUIDES: Record<Role, Guide> = {
       'Precio: en Productos elija «Mayorista» o «Detalle» (lista tienda de Bsale). Todo el pedido queda con esa lista.',
       'Despacho: en Entrega elija quién despacha (Equipo interno o LOGIFLEX) y escriba el valor del despacho (0 si no se cobra). Se suma al total; no use el producto «Delivery».',
       'Al enviar el pedido se pide su PIN: el pedido queda a su nombre.',
+      'Si el envío tarda más de 30 segundos, la app avisa. Toque «Enviar» otra vez: si el pedido ya quedó grabado, no se duplica.',
       'Muestras: en Productos toque «+ Muestra» (80 g por defecto, sin cargo).',
       'Muestras para prospectar, sin cliente: en el paso Cliente toque «Muestras a mi nombre». Salen del stock y quedan a su cargo; después las cruza con sus clientes.',
       'Condición especial (precio, corte, pago o entrega fuera de lo normal): márquela en Confirmar con una nota. El pedido queda «por aprobar» hasta que Ciro lo aprueba: no lo confirme al cliente antes.',

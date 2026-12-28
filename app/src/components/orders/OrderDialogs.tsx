@@ -11,6 +11,7 @@ import { DOC_REF_SCORE, documentsSince, rankDocuments, suggestDocuments, suggest
 import { formatDateShort } from '@/lib/format';
 import { emitDocumentForOrder } from '@/integrations/bsale/mockAdmin';
 import { syncStockFromBsale } from '@/data/stock';
+import { settle } from '@/lib/settle';
 import { bsale, isRealBsale } from '@/integrations/bsale/client';
 import { emitInvoice, previewInvoice, type InvoicePreview } from '@/data/bsaleOps';
 import { callableMessage } from '@/data/userAdmin';
@@ -263,11 +264,16 @@ export function AnularDialog({ order, uid, onClose, onDone }: { order: Order; ui
   );
 }
 
-// After linking, Bsale is the only writer of onHand: refresh the mirror
-// right away so availability reflects the counter sale.
+// Vincular ya deja al día el stock del pedido (functions/src/bsale/link.ts).
+// La sincronización completa espera a que termine la tanda: el 28-12, vincular
+// 107 pedidos seguidos lanzó una por factura, encimadas, mientras ventas
+// enviaba pedidos. Si se cierra la app antes, la cubre el cron.
+const syncAfterLinking = settle((uid: string) => {
+  syncStockFromBsale(uid).catch((e) => console.warn('[vincular] sync', e));
+}, 45_000);
 async function afterDocumentLinked(order: Order, uid: string) {
   await consumeSamplesAfterInvoice(order);
-  try { await syncStockFromBsale(uid); } catch (e) { console.warn('[vincular] sync', e); }
+  syncAfterLinking(uid);
 }
 
 // PIN → vincular → muestras + sincronización. También lo usa Pendiente en Bsale.

@@ -55,6 +55,8 @@ const availableOf = (s: RawStock) => Number(s.quantityAvailable ?? (Number(s.qua
 
 // ---------- Stock ----------
 
+const sameIds = (a: string[] | undefined, b: string[]) => !!a && a.length === b.length && [...a].sort().join() === [...b].sort().join();
+
 export async function syncStock(api: BsaleApi, settings: BsaleSettings, opts: { variantIds?: string[]; by?: string } = {}): Promise<SyncSummary> {
   const db = getFirestore();
   const balanceReadStartedAt = Date.now();
@@ -138,7 +140,18 @@ export async function syncStock(api: BsaleApi, settings: BsaleSettings, opts: { 
   }
   const compromised: string[] = [];
   let updated = 0;
+  // Un registro que ya tiene estos saldos no se vuelve a escribir (28-12): la
+  // corrida reescribía ~260 documentos cada 10 minutos aunque nada cambiara, y
+  // eso compite con la creación de pedidos y llega a todos los equipos.
+  type Mirror = { onHand?: number; reserved?: number; storeOnHand?: number; storeReserved?: number; bsaleVariantIds?: string[]; balanceReadStartedAt?: number };
+  const current = new Map<string, Mirror | undefined>();
+  if (agg.size) for (const snap of await db.getAll(...[...agg.keys()].map((k) => db.doc(`stock/${k}`)))) current.set(snap.id, snap.data() as Mirror | undefined);
   for (const [k, a] of agg) {
+    const seen = current.get(k);
+    if (seen && seen.onHand === a.onHand && seen.storeOnHand === a.storeOnHand && sameIds(seen.bsaleVariantIds, a.variantIds)) {
+      if ((seen.balanceReadStartedAt ?? 0) <= balanceReadStartedAt && ((seen.reserved ?? 0) > a.onHand || (seen.storeReserved ?? 0) > a.storeOnHand)) compromised.push(k);
+      continue;
+    }
     const result = await db.runTransaction(async tx => {
       const ref = db.doc(`stock/${k}`);
       const snap = await tx.get(ref);

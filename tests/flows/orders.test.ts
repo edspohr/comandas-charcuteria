@@ -65,6 +65,15 @@ describe.skipIf(!enabled)('flujos reales del SDK contra emuladores, sin Bsale re
   await expect(a.orders.createOrder('seller-b',input())).rejects.toThrow();
   expect((await db.doc('counters/orders-2026').get()).get('last')).toBe(before);
  });
+ it('reintentar el mismo envío no duplica, ni en paralelo; si el borrador cambió, lo dice',async()=>{
+  const a=await session('seller-a');const req={...input(),requestId:'req-1'};
+  const [r1,r2]=await Promise.all([a.orders.createOrder('seller-a',req),a.orders.createOrder('seller-a',req)]);
+  expect(r2.orderId).toBe(r1.orderId);
+  expect((await a.orders.createOrder('seller-a',req)).orderId).toBe(r1.orderId);
+  await expect(a.orders.createOrder('seller-a',{...input(4),requestId:'req-1'})).rejects.toThrow(r1.orderId);
+  expect((await db.collection('orders').where('createdBy','==','seller-a').get()).size).toBe(1);
+  expect((await db.doc('stock/qa-product__kg').get()).get('reserved')).toBe(3);
+ });
  it('dos vendedores simultáneos no sobre-reservan tienda y la segunda sesión recibe la actualización',async()=>{
   const a=await session('seller-a'),b=await session('seller-b');
   const seen:number[]=[];const stop=b.sdk.onSnapshot(b.sdk.doc(b.store,'stock/qa-product__kg'),s=>seen.push(s.get('storeReserved')));

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import {
   collection,
   doc,
+  getDocsFromServer,
   onSnapshot,
   orderBy,
   query,
@@ -15,6 +16,7 @@ import {
   where,
   limit,
 } from 'firebase/firestore';
+import { sendFingerprint } from '@/domain/orderSend';
 import { db, functions } from './firebase';
 import type { Client, Order, OrderLine, OrderStatus, PriceList, Product, ProductFormat, Shipping, StockDoc, StockMovement } from '@/domain/types';
 import { stockDocId } from '@/domain/types';
@@ -91,6 +93,8 @@ export interface DraftOrderInput {
   // Lista de precios (mayorista por defecto) y despacho cobrado.
   priceList?: PriceList;
   shipping?: Shipping;
+  // Identifica este envío: reintentar con el mismo id no duplica el pedido.
+  requestId?: string;
 }
 
 export interface CreateOrderResult {
@@ -116,11 +120,20 @@ export async function createOrder(
     throw new Error('Las muestras a su nombre solo pueden llevar muestras. Para vender, elija un cliente.');
   }
 
+  const fingerprint = sendFingerprint(input);
   let observedCounter = -1;
   const commit = () => runTransaction(db, async (tx) => {
     // ---- Reads
     const counterSnap = await tx.get(counterRef);
     observedCounter = Number(counterSnap.data()?.last ?? 0);
+    // Un envío anterior pudo grabarse sin que llegara la respuesta. Se busca
+    // DESPUÉS de leer el contador: si aquel se graba entre medio, mueve el
+    // contador, esta transacción se repite y entonces lo encuentra.
+    if (input.requestId) {
+      const sent = await getDocsFromServer(query(collection(db, 'orders'), where('createdBy', '==', createdByUid), where('requestId', '==', input.requestId)));
+      const prev = sent.docs[0]?.data() as Order | undefined;
+      if (prev) return alreadySent(prev, fingerprint);
+    }
     const nextN = observedCounter + 1;
     const orderId = `PED-${year}-${String(nextN).padStart(4, '0')}`;
 
@@ -221,6 +234,7 @@ export async function createOrder(
         { status,                  by: createdByUid, at: now },
       ],
       source: input.source,
+      ...(input.requestId ? { requestId: input.requestId, requestFingerprint: fingerprint } : {}),
       rawText: input.rawText,
       ...(input.opportunityId ? { opportunityId: input.opportunityId } : {}),
       invoicingComplete: input.client.invoicingComplete,
@@ -273,8 +287,19 @@ export async function createOrder(
       if (Number(latest.data()?.last ?? 0) <= observedCounter) throw error;
     }
   }
-  if (!sellerSamples) await rememberClientHabits(input);
+  // El pedido ya está grabado: la respuesta no espera a la ficha del cliente.
+  if (!sellerSamples) void rememberClientHabits(input);
   return result;
+}
+
+function alreadySent(prev: Order, fingerprint: string): CreateOrderResult {
+  if (prev.requestFingerprint !== fingerprint) throw new Error(`Este pedido ya quedó grabado como ${prev.id}, con los datos del primer envío. Búsquelo en el Tablero y modifíquelo ahí; después descarte este borrador.`);
+  return {
+    orderId: prev.id,
+    status: prev.status,
+    parcialLines: prev.lines.filter((l) => l.pendingProductionQty > 0).map((l) => ({ productName: l.productName, formatLabel: l.formatLabel, missing: l.pendingProductionQty })),
+    awaitingApproval: prev.approval?.status === 'pendiente',
+  };
 }
 
 // Exceptions (auto by quantity, or declared by the seller) wait for approval.

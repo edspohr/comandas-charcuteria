@@ -52,8 +52,8 @@ export default function FichaCliente() {
     const nowMs = Date.now();
     for (const o of valid) for (const l of o.lines) {
       if (l.sample) continue; // una muestra no es un habitual
-      const k = `${l.productId}::${l.formatId}`;
-      const t = top.get(k) ?? { name: l.productName, format: l.formatLabel, unit: l.unit, qty: 0, kg: 0, times: 0, score: 0, lastAt: 0 };
+      const k = `${l.productId}::${l.formatId}${l.trozoGrams ? '::trozo' : ''}`;
+      const t = top.get(k) ?? { name: l.productName, format: l.trozoGrams ? 'Trozo' : l.formatLabel, unit: l.unit, qty: 0, kg: 0, times: 0, score: 0, lastAt: 0 };
       const weeks = Math.max(0, (nowMs - o.createdAt) / (7 * DAY));
       t.qty += l.qty; t.kg += lineKg(l, grams); t.times++; t.score += 1 / (weeks + 1); t.lastAt = Math.max(t.lastAt, o.createdAt); top.set(k, t);
     }

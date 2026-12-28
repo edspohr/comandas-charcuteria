@@ -4,6 +4,7 @@ import { ModalShell } from '@/components/ui/Sheet';
 import { useEffect, useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import { approveOrder, rejectOrder, anularOrder, consumeSamplesAfterInvoice, despacharOrder, entregarOrder, registrarSalidaMuestras, registrarTraslado, vincularDocumento } from '@/data/orders';
+import { lineQty } from '@/domain/trozos';
 import { lineKey, sampleLabel } from '@/domain/samples';
 import { confirmPin } from '@/data/pin';
 import { useBsaleDocuments } from '@/data/bsale';
@@ -125,9 +126,9 @@ export function TrasladoDialog({ order, uid, onClose }: { order: Order; uid: str
             <p className="text-sm text-charcoal-700">Sale de la fábrica y entra a la tienda con lo empacado. No se factura.</p>
             <ul className="card divide-y divide-charcoal-100 text-sm">
               {lines.map((l) => (
-                <li key={`${l.productId}-${l.formatId}`} className="px-3 py-2 flex justify-between gap-3">
+                <li key={lineKey(l)} className="px-3 py-2 flex justify-between gap-3">
                   <span className="text-charcoal-700">{l.productName} · {l.formatLabel}</span>
-                  <span className="font-semibold text-charcoal-900 tabular-nums">{l.packedQty ?? l.reservedQty}{l.unit === 'kg' ? ' kg' : ''}</span>
+                  <span className="font-semibold text-charcoal-900 tabular-nums">{l.trozoGrams ? lineQty(l, l.packedQty ?? l.reservedQty) : <>{l.packedQty ?? l.reservedQty}{l.unit === 'kg' ? ' kg' : ''}</>}</span>
                 </li>
               ))}
             </ul>
@@ -217,7 +218,7 @@ export function ApprovalDialog({ order, uid, onClose }: { order: Order; uid: str
           {order.lines.map((l) => (
             <li key={lineKey(l)} className="px-3 py-2 flex justify-between gap-3">
               <span className="text-charcoal-700">{l.productName} · {l.formatLabel}{l.notes ? <em className="text-charcoal-400"> · {l.notes}</em> : null}</span>
-              <span className="font-semibold tabular-nums">{l.sample ? sampleLabel(l) : `${l.qty}${l.unit === 'kg' ? ' kg' : ''}`}</span>
+              <span className="font-semibold tabular-nums">{l.sample ? sampleLabel(l) : l.trozoGrams ? lineQty(l, l.qty) : `${l.qty}${l.unit === 'kg' ? ' kg' : ''}`}</span>
             </li>
           ))}
         </ul>

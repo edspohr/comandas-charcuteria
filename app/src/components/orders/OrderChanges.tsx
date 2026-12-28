@@ -3,7 +3,7 @@ import Button from '@/components/ui/Button';
 import { ackOrderChange } from '@/data/orders';
 import type { Order, OrderChange, OrderChangeItem, Role } from '@/domain/types';
 import { can } from '@/domain/permissions';
-import { formatQty } from '@/lib/format';
+import { lineQty } from '@/domain/trozos';
 import { describeFirestoreError } from '@/lib/errors';
 
 // Avisos de cambio de un pedido (ADR-0018): naranja mientras el otro lado no
@@ -18,7 +18,7 @@ export function canAckChange(o: Order, role: Role, uid: string): boolean {
   return o.changeNotice.for === 'armado' ? can(role, 'order.pack') : o.createdBy === uid;
 }
 
-const qty = (i: OrderChangeItem, n: number) => (i.sample && i.unit === 'kg' ? `${Math.round(n * 1000)} g` : formatQty(n, i.unit));
+const qty = (i: OrderChangeItem, n: number) => (i.sample && i.unit === 'kg' ? `${Math.round(n * 1000)} g` : lineQty(i, n));
 
 export function ChangeItems({ items, details = [], compact = false }: { items: OrderChangeItem[]; details?: string[]; compact?: boolean }) {
   return (

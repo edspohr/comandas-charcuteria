@@ -35,4 +35,8 @@ describe('indicaciones y retiro en la comanda (22-12)', () => {
     expect(rows.some((r) => r.kind === 'text' && r.text.startsWith('INDICACIONES'))).toBe(false);
     expect(rows).toContainEqual({ kind: 'big', text: 'RETIRO EN TIENDA' });
   });
+  it('un trozo imprime cuántos, de qué peso y el total en kilos', () => {
+    const o = { ...order, lines: [{ ...order.lines[0], productName: 'Guanciale', formatLabel: 'Trozo 231 g', unit: 'kg', qty: 0.693, trozoGrams: 231 }] } as unknown as Order;
+    expect(ticketFor(o, { seller: 'R' }, new Date())).toContainEqual(expect.objectContaining({ kind: 'item', qty: '3 u', text: 'Guanciale · Trozo 231 g (total 0,693 kg)' }));
+  });
 });

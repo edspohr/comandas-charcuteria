@@ -7,7 +7,7 @@ import { lineKey } from './samples';
 // producción va aparte porque todavía no está en la cámara.
 
 export interface PickingRow {
-  key: string; productName: string; formatLabel: string; unit: OrderLine['unit']; sample: boolean;
+  key: string; productName: string; formatLabel: string; unit: OrderLine['unit']; sample: boolean; trozoGrams?: number;
   qty: number; pendingQty: number; orders: number;
 }
 
@@ -20,7 +20,7 @@ export function pickingTotals(orders: Order[]): PickingRow[] {
     for (const l of o.lines) {
       if (l.shortReason) continue;
       const k = lineKey(l);
-      const r = rows.get(k) ?? { key: k, productName: l.productName, formatLabel: l.formatLabel, unit: l.unit, sample: !!l.sample, qty: 0, pendingQty: 0, orders: 0 };
+      const r = rows.get(k) ?? { key: k, productName: l.productName, formatLabel: l.formatLabel, unit: l.unit, sample: !!l.sample, trozoGrams: l.trozoGrams, qty: 0, pendingQty: 0, orders: 0 };
       r.qty = round(r.qty + (l.reservedQty ?? 0));
       r.pendingQty = round(r.pendingQty + (l.pendingProductionQty ?? 0));
       if (!seen.has(k)) { r.orders++; seen.add(k); }

@@ -2,6 +2,7 @@ import { DeliveryBlock, PackingNotesBox } from '@/components/orders/BoardViews';
 import { useState } from 'react';
 import OrderTotal from '@/components/orders/OrderTotal';
 import SampleTag from '@/components/orders/SampleTag';
+import { lineQty } from '@/domain/trozos';
 import { lineKey, sampleLabel } from '@/domain/samples';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '@/components/ui/Button';
@@ -14,7 +15,6 @@ import { ChangeNoticeBox, ChangesHistory } from '@/components/orders/OrderChange
 import { isEditable } from '@/domain/orderEdit';
 import { can, canAny } from '@/domain/permissions';
 import { useUsers } from '@/data/users';
-import { formatQty } from '@/lib/format';
 import { formatCLP } from '@/lib/pricing';
 import ErrorBannerLazy from '@/components/ui/ErrorBanner';
 import { ORDER_STATUS_LABEL, type OrderStatus } from '@/domain/types';
@@ -90,22 +90,22 @@ export default function DetallePedido() {
                 </div>
                 <div className="text-right shrink-0">
                   <p className="eyebrow">{l.sample ? 'Muestra' : 'Vendido'}</p>
-                  <p className="font-semibold text-charcoal-700 mt-0.5">{l.sample ? sampleLabel(l) : formatQty(l.qty, l.unit)}</p>
+                  <p className="font-semibold text-charcoal-700 mt-0.5">{l.sample ? sampleLabel(l) : lineQty(l, l.qty)}</p>
                   {l.reservedQty !== l.qty && l.reservedQty > 0 && (
                     <p className="text-[10px] uppercase tracking-display text-emerald-700 mt-1">
-                      Reservado {formatQty(l.reservedQty, l.unit)}
+                      Reservado {lineQty(l, l.reservedQty)}
                     </p>
                   )}
                   {l.pendingProductionQty > 0 && (
                     <p className="text-[10px] uppercase tracking-display text-brass-700 mt-0.5">
-                      {formatQty(l.pendingProductionQty, l.unit)} a producción
+                      {lineQty(l, l.pendingProductionQty)} a producción
                     </p>
                   )}
                   {l.shortReason ? (
                     <p className="text-[10px] uppercase tracking-display text-red-700 mt-1">Faltó · <span className="normal-case tracking-normal italic">{l.shortReason}</span></p>
                   ) : l.packedQty != null && (
                     <p className="text-[10px] uppercase tracking-display text-charcoal-500 mt-1">
-                      Empacado {formatQty(l.packedQty, l.unit)}
+                      Empacado {lineQty(l, l.packedQty)}
                       {l.packedWeightKg != null && <span> · {l.packedWeightKg} kg reales</span>}
                     </p>
                   )}

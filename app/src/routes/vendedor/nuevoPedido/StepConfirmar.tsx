@@ -3,10 +3,11 @@ import { useMemo } from 'react';
 import Button from '@/components/ui/Button';
 import SampleTag from '@/components/orders/SampleTag';
 import { availableFor } from '@/data/stock';
-import { formatDateLong, formatQty } from '@/lib/format';
+import { formatDateLong } from '@/lib/format';
 import { computeLineSubtotal, formatCLP } from '@/lib/pricing';
 import { formatWindow, windowFilled } from '@/domain/delivery';
 import { autoReasons, EXCEPTION_KINDS } from '@/domain/exceptions';
+import { lineQty } from '@/domain/trozos';
 import { lineKey, sampleLabel } from '@/domain/samples';
 import { PRICE_LIST_TEXT, SHIPPING_CARRIER_TEXT, type Client, type StockDoc } from '@/domain/types';
 import { Draft } from './draft';
@@ -28,12 +29,24 @@ export function StepConfirmar({
   onBack: () => void;
   onSubmit: () => void;
 }) {
-  const preview = useMemo(() => draft.lines.map((l) => {
-    const av = availableFor(stock, l.productId, l.formatId);
+  const preview = useMemo(() => {
+    // Varias líneas pueden salir del mismo saldo (trozos de distinto peso, o
+    // una muestra): cada una ve lo que dejó la anterior; las muestras al final.
+    const used = new Map<string, number>();
+    const take = (l: Draft['lines'][number]) => {
+      const k = `${l.productId}__${l.formatId}`;
+      const av = Math.max(0, Math.round((availableFor(stock, l.productId, l.formatId) - (used.get(k) ?? 0)) * 1000) / 1000);
+      used.set(k, (used.get(k) ?? 0) + Math.min(av, l.qty));
+      return av;
+    };
+    const left = new Map([...draft.lines].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)).map((l) => [l, take(l)]));
+    return draft.lines.map((l) => {
+    const av = left.get(l)!;
     const subtotalCLP = l.sample ? undefined : l.format ? computeLineSubtotal(l.format, l.qty) : undefined;
     // Samples never go to production: without stock despacho decides.
-    return { line: l, available: av, reserved: Math.min(av, l.qty), pending: l.sample ? 0 : Math.max(0, l.qty - av), subtotalCLP };
-  }), [draft.lines, stock]);
+    return { line: l, available: av, reserved: Math.min(av, l.qty), pending: l.sample ? 0 : Math.max(0, Math.round((l.qty - av) * 1000) / 1000), subtotalCLP };
+    });
+  }, [draft.lines, stock]);
 
   const anyPending = preview.some((p) => p.pending > 0);
   const autoExceptions = useMemo(() => autoReasons(draft.lines), [draft.lines]);
@@ -105,7 +118,7 @@ export function StepConfirmar({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-semibold text-charcoal-700">{p.line.sample ? sampleLabel(p.line) : formatQty(p.line.qty, p.line.unit)}</div>
+                  <div className="font-semibold text-charcoal-700">{p.line.sample ? sampleLabel(p.line) : lineQty(p.line, p.line.qty)}</div>
                   {p.line.sample && <div className="text-[11px] text-charcoal-500">sin cargo{p.available < p.line.qty ? ' · sin stock en granel' : ''}</div>}
                   {p.subtotalCLP != null && (
                     <div className="text-[11px] text-charcoal-500">{formatCLP(p.subtotalCLP)}</div>
@@ -114,7 +127,7 @@ export function StepConfirmar({
               </div>
               {p.pending > 0 && (
                 <p className="text-[11px] uppercase tracking-display text-brass-700 mt-1">
-                  {formatQty(p.reserved, p.line.unit)} reservado · {formatQty(p.pending, p.line.unit)} a producción
+                  {lineQty(p.line, p.reserved)} reservado · {lineQty(p.line, p.pending)} a producción
                 </p>
               )}
             </li>

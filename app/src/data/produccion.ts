@@ -35,6 +35,9 @@ export interface DemandRow {
   available: number;
   confirmedDemand: number;      // sum of reservedQty across open orders
   pendingProduction: number;    // sum of pendingProductionQty across open orders
+  // Trozos que se cortan de un formato que se cuenta en piezas: van en kg y
+  // aparte, para no sumar kilos con piezas. No se cargan como producción.
+  cut?: boolean;
   toProduce: number;            // max(0, pendingProduction) — bookings still un-covered
   affectingOrders: Array<{
     orderId: string;
@@ -104,8 +107,14 @@ export function useProduccionData(): {
     for (const o of openOrders) {
       for (const l of o.lines) {
         const key = stockDocId(l.productId, l.formatId);
-        const row = byPF.get(key);
-        if (!row) continue;
+        const base = byPF.get(key);
+        if (!base) continue;
+        let row = base;
+        if (l.trozoGrams && base.unit !== 'kg') {
+          const cutKey = `${key}__trozo`;
+          row = byPF.get(cutKey) ?? { ...base, formatLabel: 'Trozos (kg)', unit: 'kg', cut: true, onHand: 0, reserved: 0, available: 0, confirmedDemand: 0, pendingProduction: 0, toProduce: 0, affectingOrders: [] };
+          byPF.set(cutKey, row);
+        }
         row.confirmedDemand += l.reservedQty;
         row.pendingProduction += l.pendingProductionQty;
         if (l.reservedQty > 0 || l.pendingProductionQty > 0) {

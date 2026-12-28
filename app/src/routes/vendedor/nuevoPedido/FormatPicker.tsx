@@ -9,7 +9,8 @@ import { type DraftLine } from '@/data/orders';
 import { formatQty } from '@/lib/format';
 import { computeLineSubtotal, formatCLP, unitPriceLabel } from '@/lib/pricing';
 import { type Product, type ProductFormat, type StockDoc } from '@/domain/types';
-import { type FormatPick } from '@/domain/orderDraft';
+import { type FormatPick, type TrozoPick } from '@/domain/orderDraft';
+import { readTrozoRows, TrozoRows, trozoRowsFrom } from '@/components/orders/TrozoRows';
 import { envelopeFormatFor } from '@/domain/envelopes';
 
 // Hoja para elegir formato y cantidad de un producto (incluye el granel por kg).
@@ -25,14 +26,16 @@ export function FormatPicker({
   existingEnvelopes?: DraftLine[];
   preferred?: { formatId: string; date: number };
   // Todos los formatos tocados, de una vez (no uno por uno).
-  onCommit: (picks: FormatPick[], envelopePicks?: FormatPick[]) => void;
+  onCommit: (picks: FormatPick[], trozos: TrozoPick[], envelopePicks?: FormatPick[]) => void;
   onClose: () => void;
 }) {
   const [pending, setPending] = useState<Record<string, { qty: number; notes: string }>>(() => {
     const initial: Record<string, { qty: number; notes: string }> = {};
-    for (const l of existing) initial[l.formatId] = { qty: l.qty, notes: l.notes ?? '' };
+    for (const l of existing) if (!l.trozoGrams) initial[l.formatId] = { qty: l.qty, notes: l.notes ?? '' };
     return initial;
   });
+  const [trozos, setTrozos] = useState(() => trozoRowsFrom(existing));
+  const [error, setError] = useState<string | null>(null);
 
   // Sobres: uno por tabla por defecto, del mismo tamaño; se puede ajustar.
   const [withEnvelope, setWithEnvelope] = useState(existingEnvelopes.length > 0);
@@ -47,6 +50,8 @@ export function FormatPicker({
   }
 
   function commit() {
+    const cut = readTrozoRows(trozos);
+    if (cut.error) { setError(cut.error); return; }
     const picks: FormatPick[] = [];
     for (const fmt of product.formats) {
       const p = pending[fmt.formatId];
@@ -55,7 +60,7 @@ export function FormatPicker({
     const envelopePicks = envelope
       ? envelope.formats.map((f) => ({ format: f, qty: withEnvelope ? (envQty[f.formatId] ?? envNeeds.get(f.formatId)?.tablas ?? 0) : 0 }))
       : undefined;
-    onCommit(picks, envelopePicks);
+    onCommit(picks, cut.picks, envelopePicks);
     onClose();
   }
 
@@ -85,7 +90,7 @@ export function FormatPicker({
                       {fmt.derived ? `~${unitPriceLabel(fmt)} ref.` : unitPriceLabel(fmt)}
                     </span>
                   )}
-                  {fmt.derived && <span className="block text-[11px] text-charcoal-500">Por peso, laminado o trozo según la nota. Se produce a pedido.</span>}
+                  {fmt.derived && <span className="block text-[11px] text-charcoal-500">Por peso, laminado o según la nota. Se produce a pedido.</span>}
                 </div>
                 <SemaphoreBadge level={sem} note={`Disponible ${formatQty(av, fmt.unit)}`} />
               </div>
@@ -111,6 +116,7 @@ export function FormatPicker({
           );
         })}
       </ul>
+      <TrozoRows product={product} rows={trozos} onRows={(r) => { setTrozos(r); setError(null); }} />
       {envelope && (envNeeds.size > 0 || existingEnvelopes.length > 0) && (
         <div className="mt-4 rounded-md border border-brass-300 bg-brass-50 p-3">
           <label className="flex items-center gap-2 text-sm font-medium text-charcoal-900">
@@ -126,6 +132,7 @@ export function FormatPicker({
           ))}
         </div>
       )}
+      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       <div className={SHEET_ACTIONS}>
         <Button variant="secondary" onClick={onClose} className="flex-1">Cancelar</Button>
         <Button onClick={commit} className="flex-1">Agregar</Button>

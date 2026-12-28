@@ -3,14 +3,15 @@ import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import SampleTag from '@/components/orders/SampleTag';
 import { type DraftLine } from '@/data/orders';
-import { formatDateShort, formatQty } from '@/lib/format';
+import { formatDateShort } from '@/lib/format';
 import { commercialCategory, categoryLabel, categoryOrder } from '@/domain/categories';
 import { computeLineSubtotal, formatCLP } from '@/lib/pricing';
 import { SAMPLE_DEFAULT_GRAMS, lineKey, sampleLabel } from '@/domain/samples';
+import { lineQty } from '@/domain/trozos';
 import { isSellable, type Product, type StockDoc } from '@/domain/types';
 import Chip from '@/components/ui/Chip';
 import { FormatPicker } from './FormatPicker';
-import { applyFormatPicks } from '@/domain/orderDraft';
+import { applyFormatPicks, applyTrozoPicks } from '@/domain/orderDraft';
 import { findEnvelopeProduct, isTablaProduct } from '@/domain/envelopes';
 import { SamplePicker } from './SamplePicker';
 import { normText } from './draft';
@@ -133,9 +134,9 @@ export function StepProductos({
           existing={lines.filter((l) => !l.sample && l.productId === openProductId)}
           envelope={envelope}
           existingEnvelopes={envelope ? lines.filter((l) => !l.sample && l.productId === envelope.id) : []}
-          onCommit={(picks, envelopePicks) => {
+          onCommit={(picks, trozos, envelopePicks) => {
             const prod = active.find((p) => p.id === openProductId)!;
-            const next = applyFormatPicks(lines, prod, picks);
+            const next = applyTrozoPicks(applyFormatPicks(lines, prod, picks), prod, trozos);
             onLines(envelope && envelopePicks ? applyFormatPicks(next, envelope, envelopePicks) : next);
           }}
           onClose={() => setOpenProductId(null)}
@@ -214,7 +215,7 @@ export function SelectedLines({ lines, onRemove }: { lines: DraftLine[]; onRemov
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <div className="text-right">
-                <div className="font-semibold text-charcoal-700">{l.sample ? sampleLabel(l) : formatQty(l.qty, l.unit)}</div>
+                <div className="font-semibold text-charcoal-700">{l.sample ? sampleLabel(l) : lineQty(l, l.qty)}</div>
                 {l.sample ? <div className="text-[11px] text-charcoal-500">sin cargo</div> : sub != null && <div className="text-[11px] text-charcoal-500">{formatCLP(sub)}</div>}
               </div>
               <button onClick={() => onRemove(l)} className="text-[11px] uppercase tracking-display text-charcoal-300 hover:text-red-700">Quitar</button>

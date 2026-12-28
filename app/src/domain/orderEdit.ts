@@ -14,7 +14,7 @@ export const isEditable = (s: OrderStatus) => EDITABLE_STATUSES.includes(s);
 
 export interface EditLine {
   productId: string; productName: string; formatId: string; formatLabel: string; unit: OrderLine['unit'];
-  qty: number; notes?: string; sample?: boolean; sampleGrams?: number;
+  qty: number; notes?: string; sample?: boolean; sampleGrams?: number; trozoGrams?: number;
   // Línea nueva: subtotal y precio desde el catálogo (lo calcula quien llama).
   subtotalCLP?: number; unitPriceSnapshotCLP?: number;
 }
@@ -33,7 +33,7 @@ export interface EditPlan {
 export interface EditDelivery { requestedDate: string; window: DeliveryWindow }
 
 // Cambios que no son cantidades, en palabras para el aviso de armado.
-export function editDetails(order: Pick<Order, 'lines' | 'requestedDate' | 'deliveryWindow' | 'receivingHours'>, next: Array<Pick<EditLine, 'productId' | 'formatId' | 'sample' | 'productName' | 'qty' | 'notes'>>, delivery?: EditDelivery): string[] {
+export function editDetails(order: Pick<Order, 'lines' | 'requestedDate' | 'deliveryWindow' | 'receivingHours'>, next: Array<Pick<EditLine, 'productId' | 'formatId' | 'sample' | 'trozoGrams' | 'productName' | 'qty' | 'notes'>>, delivery?: EditDelivery): string[] {
   const out: string[] = [];
   if (delivery && delivery.requestedDate !== order.requestedDate) out.push(`Entrega: ${formatDateShort(order.requestedDate)} → ${formatDateShort(delivery.requestedDate)}`);
   if (delivery) {
@@ -121,11 +121,12 @@ export function planLineEdit(current: OrderLine[], next: EditLine[], available: 
         qty: n.qty, reservedQty: reserve, pendingProductionQty: pending,
         ...(notes ? { notes } : {}),
         ...(n.sample ? { sample: true, subtotalCLP: 0, ...(n.sampleGrams ? { sampleGrams: n.sampleGrams } : {}) } : {}),
+        ...(n.trozoGrams ? { trozoGrams: n.trozoGrams } : {}),
         ...(!n.sample && n.subtotalCLP != null ? { subtotalCLP: n.subtotalCLP } : {}),
         ...(!n.sample && n.unitPriceSnapshotCLP != null ? { unitPriceSnapshotCLP: n.unitPriceSnapshotCLP } : {}),
       };
       out.set(i, line);
-      items.push({ productName: n.productName, formatLabel: n.formatLabel, unit: n.unit, ...(n.sample ? { sample: true } : {}), before: 0, after: n.qty });
+      items.push({ productName: n.productName, formatLabel: n.formatLabel, unit: n.unit, ...(n.sample ? { sample: true } : {}), ...(n.trozoGrams ? { trozoGrams: n.trozoGrams } : {}), before: 0, after: n.qty });
     }
   }
   for (let i = 0; i < next.length; i++) { const l = out.get(i); if (l) lines.push(l); }
@@ -134,7 +135,7 @@ export function planLineEdit(current: OrderLine[], next: EditLine[], available: 
 }
 
 function item(old: OrderLine, after: number): OrderChangeItem {
-  return { productName: old.productName, formatLabel: old.formatLabel, unit: old.unit, ...(old.sample ? { sample: true } : {}), before: old.qty, after };
+  return { productName: old.productName, formatLabel: old.formatLabel, unit: old.unit, ...(old.sample ? { sample: true } : {}), ...(old.trozoGrams ? { trozoGrams: old.trozoGrams } : {}), before: old.qty, after };
 }
 
 function withNotes(l: OrderLine, notes: string | undefined): OrderLine {
@@ -157,7 +158,8 @@ function repriced(l: OrderLine, old: OrderLine, qty: number, notes: string | und
 
 // Rebajas al armar que el vendedor tiene que saber (ADR-0018): línea marcada
 // «Faltó», o unidades empacadas por debajo de lo pedido. En granel (kg) la
-// diferencia de peso es normal y no avisa.
+// diferencia de peso es normal y no avisa; en trozos avisa si falta al menos
+// medio trozo (faltó uno, no es variación del corte).
 export function packingReductions(before: OrderLine[], after: OrderLine[]): OrderChangeItem[] {
   const prev = new Map(before.map((l) => [lineKey(l), l]));
   const out: OrderChangeItem[] = [];
@@ -165,8 +167,8 @@ export function packingReductions(before: OrderLine[], after: OrderLine[]): Orde
     const b = prev.get(lineKey(l));
     if (!b) continue;
     const packed = l.packedQty ?? l.qty;
-    if (l.shortReason || (l.unit !== 'kg' && packed < b.qty)) {
-      out.push({ productName: l.productName, formatLabel: l.formatLabel, unit: l.unit, ...(l.sample ? { sample: true } : {}), before: b.qty, after: l.shortReason ? 0 : packed });
+    if (l.shortReason || (l.unit !== 'kg' && packed < b.qty) || (!!l.trozoGrams && b.qty - packed >= l.trozoGrams / 2000)) {
+      out.push({ productName: l.productName, formatLabel: l.formatLabel, unit: l.unit, ...(l.sample ? { sample: true } : {}), ...(l.trozoGrams ? { trozoGrams: l.trozoGrams } : {}), before: b.qty, after: l.shortReason ? 0 : packed });
     }
   }
   return out;

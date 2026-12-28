@@ -2,7 +2,7 @@ import type { Order } from './types';
 import { sampleLabel } from './samples';
 import { windowTimes } from './delivery';
 import { packingNotes } from './packingNotes';
-import { formatQty } from '../lib/format';
+import { kgLabel, lineQty } from './trozos';
 
 // Comanda impresa para pegar en el paquete (visita del 05-11, Fase 3): una
 // por pedido, en texto de ancho fijo para una térmica de 80 mm (48
@@ -58,8 +58,8 @@ export function ticketFor(o: Order, names: { seller: string; packer?: string }, 
   rows.push({ kind: 'rule' });
   for (const l of o.lines) {
     if (l.shortReason) continue;
-    const q = l.sample ? sampleLabel(l) : formatQty(l.qty, l.unit);
-    rows.push({ kind: 'item', qty: q, text: `${l.sample ? 'MUESTRA ' : ''}${l.productName} · ${l.formatLabel}`, ...(l.notes ? { note: l.notes } : {}) });
+    const q = l.sample ? sampleLabel(l) : lineQty(l, l.qty);
+    rows.push({ kind: 'item', qty: q, text: `${l.sample ? 'MUESTRA ' : ''}${l.productName} · ${l.formatLabel}${l.trozoGrams ? ` (total ${kgLabel(l.qty)})` : ''}`, ...(l.notes ? { note: l.notes } : {}) });
   }
   rows.push({ kind: 'rule' });
   rows.push({ kind: 'text', text: `${o.lines.filter((l) => !l.shortReason).length} producto(s) · impreso ${now.toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23', timeZone: 'America/Santiago' })}`, center: true });

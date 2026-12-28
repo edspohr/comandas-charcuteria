@@ -21,8 +21,9 @@ import { db, functions } from './firebase';
 import type { Client, Order, OrderLine, OrderStatus, PriceList, Product, ProductFormat, Shipping, StockDoc, StockMovement } from '@/domain/types';
 import { stockDocId } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
-import { computeLineSubtotal, priceFormat } from '@/lib/pricing';
+import { computeLineSubtotal, priceProducts } from '@/lib/pricing';
 import { DOCUMENTS_PATH, isRealBsale } from '@/integrations/bsale/client';
+import { lineQty, trozoFormat } from '@/domain/trozos';
 import { hasSamples, isSampleOnly, isSellerSamplesClientId, lineKey } from '@/domain/samples';
 import { editDetails, isEditable, packingReductions, planLineEdit, type EditDelivery, type EditLine } from '@/domain/orderEdit';
 import { formatWindow, windowFilled, type DeliveryWindow } from '@/domain/delivery';
@@ -57,6 +58,9 @@ function releaseReserved(tx: Transaction, reads: Map<string, StockRead>, lines: 
   }
 }
 
+// Lo que falta de un trozo se cuenta en kilos.
+const missingLabel = (l: Pick<OrderLine, 'formatLabel' | 'trozoGrams'>) => (l.trozoGrams ? `${l.formatLabel} (kg)` : l.formatLabel);
+
 export interface DraftLine {
   productId: string;
   productName: string;
@@ -67,6 +71,7 @@ export interface DraftLine {
   notes?: string;
   sample?: boolean;
   sampleGrams?: number;
+  trozoGrams?: number;
   // Optional pricing snapshot passed from the wizard (comes from the catalog
   // format at the moment the line was added). If absent, createOrder computes
   // it from `format` inside the transaction.
@@ -173,13 +178,15 @@ export async function createOrder(
         anyPending = true;
         parcialLines.push({
           productName: line.productName,
-          formatLabel: line.formatLabel,
+          formatLabel: missingLabel(line),
           missing: pendingProductionQty,
         });
       }
-      const catalogFormat = catalog.get(line.productId)?.formats.find(f => f.formatId === line.formatId);
+      const product = catalog.get(line.productId);
+      const priced = product && priceProducts([product], input.priceList)[0];
+      const catalogFormat = priced && (line.trozoGrams ? trozoFormat(priced, line.trozoGrams) : priced.formats.find(f => f.formatId === line.formatId));
       // line.format ya viene valorizado con la lista del borrador.
-      const format = line.format ?? (catalogFormat ? priceFormat(catalogFormat, input.priceList) : undefined);
+      const format = line.format ?? catalogFormat ?? undefined;
       if (!line.sample && !format) throw new Error(`Vuelva a seleccionar el formato de ${line.productName}: no está disponible en el catálogo.`);
       const subtotalCLP = line.sample ? 0 : format ? computeLineSubtotal(format, line.qty) : undefined;
       const unitPriceSnapshotCLP = line.sample ? undefined : format?.priceCLP ?? format?.pricePerKgCLP;
@@ -196,6 +203,7 @@ export async function createOrder(
         subtotalCLP,
         unitPriceSnapshotCLP,
         ...(line.sample ? { sample: true, sampleGrams: line.sampleGrams } : {}),
+        ...(line.trozoGrams ? { trozoGrams: line.trozoGrams } : {}),
       });
     });
     // Firestore rejects undefined fields.
@@ -297,7 +305,7 @@ function alreadySent(prev: Order, fingerprint: string): CreateOrderResult {
   return {
     orderId: prev.id,
     status: prev.status,
-    parcialLines: prev.lines.filter((l) => l.pendingProductionQty > 0).map((l) => ({ productName: l.productName, formatLabel: l.formatLabel, missing: l.pendingProductionQty })),
+    parcialLines: prev.lines.filter((l) => l.pendingProductionQty > 0).map((l) => ({ productName: l.productName, formatLabel: missingLabel(l), missing: l.pendingProductionQty })),
     awaitingApproval: prev.approval?.status === 'pendiente',
   };
 }
@@ -449,6 +457,7 @@ export interface PackedLineInput {
   productId: string;
   formatId: string;
   sample?: boolean;
+  trozoGrams?: number;
   packedQty: number;
   packedWeightKg?: number;
   // Si se marcó "Faltó", packedQty=0 y shortReason lleva el motivo (obligatorio
@@ -821,7 +830,7 @@ export async function editOrderLines(orderId: string, next: EditLine[], by: stri
       : order.status === 'recibido' ? 'recibido' : plan.anyPending ? 'confirmado_parcial' : 'confirmado';
     const totalCLP = plan.lines.reduce((s, l) => s + (l.subtotalCLP ?? 0), 0);
     for (const l of plan.lines) for (const k of Object.keys(l) as Array<keyof OrderLine>) if (l[k] === undefined) delete l[k];
-    const historyNote = `Modificado: ${[...plan.items.map((i) => `${i.productName} ${i.before}→${i.after}`), ...details].join(', ')}`.slice(0, 300);
+    const historyNote = `Modificado: ${[...plan.items.map((i) => i.trozoGrams ? `${i.productName} ${i.formatLabel} ${lineQty(i, i.before)}→${lineQty(i, i.after)}` : `${i.productName} ${i.before}→${i.after}`), ...details].join(', ')}`.slice(0, 300);
     tx.update(orderRef, {
       lines: plan.lines,
       totalCLP,

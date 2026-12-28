@@ -7,10 +7,11 @@ import { deleteOrder, editOrderLines } from '@/data/orders';
 import { useProducts } from '@/data/products';
 import { editDetails, type EditDelivery, type EditLine } from '@/domain/orderEdit';
 import { parseWindow } from '@/domain/delivery';
+import { kgLabel, lineQty, MAX_TROZO_GRAMS, parseGrams, trozoCount, trozoFormat, trozoKg, trozoSource } from '@/domain/trozos';
 import { lineKey, sampleLabel } from '@/domain/samples';
 import { isSellable, type Order, type Product, type ProductFormat } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
-import { formatDateLong, formatQty, todayInSantiago } from '@/lib/format';
+import { formatDateLong, todayInSantiago } from '@/lib/format';
 import { computeLineSubtotal, formatCLP, priceProducts } from '@/lib/pricing';
 import { fold } from '@/lib/text';
 
@@ -20,6 +21,7 @@ import { fold } from '@/lib/text';
 // pedido en naranja con el cambio.
 
 const norm = fold;
+const CUT = '__trozo';
 
 export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: string; onClose: () => void }) {
   const { products: catalogProducts } = useProducts();
@@ -27,12 +29,14 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
   const products = useMemo(() => priceProducts(catalogProducts, order.priceList), [catalogProducts, order.priceList]);
   const [lines, setLines] = useState<EditLine[]>(() => order.lines.map((l) => ({
     productId: l.productId, productName: l.productName, formatId: l.formatId, formatLabel: l.formatLabel, unit: l.unit,
-    qty: l.qty, notes: l.notes, sample: l.sample, sampleGrams: l.sampleGrams,
+    qty: l.qty, notes: l.notes, sample: l.sample, sampleGrams: l.sampleGrams, trozoGrams: l.trozoGrams,
   })));
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Product | null>(null);
   const [fmt, setFmt] = useState<ProductFormat | null>(null);
   const [addQty, setAddQty] = useState('');
+  const [cutting, setCutting] = useState(false); // agregando un trozo de peso exacto
+  const [grams, setGrams] = useState('');
   const [note, setNote] = useState('');
   const [date, setDate] = useState(order.requestedDate);
   const [window_, setWindow] = useState(() => order.deliveryWindow ?? parseWindow(order.receivingHours) ?? (order.receivingHours ? { note: order.receivingHours } : {}));
@@ -58,8 +62,29 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
 
   function setQty(i: number, v: number) { setLines((ls) => ls.map((l, k) => (k === i ? { ...l, qty: Math.max(0, v) } : l))); }
 
+  function closeAdd() { setPicked(null); setFmt(null); setCutting(false); setGrams(''); setQ(''); setAddQty(''); setError(null); }
+
+  function addTrozo(p: Product) {
+    const g = parseGrams(grams);
+    if (g == null) { setError(`Escriba el peso del trozo en gramos, sin decimales, hasta ${MAX_TROZO_GRAMS.toLocaleString('es-CL')} (ej.: 231).`); return; }
+    const count = addQty.trim() ? Number(addQty) : 1;
+    if (!Number.isInteger(count) || count <= 0) { setError('Indique cuántos trozos, en unidades enteras.'); return; }
+    const f = trozoFormat(p, g);
+    if (!f) { setError('Este producto no se puede pedir en trozos.'); return; }
+    const qty = trozoKg(g, count);
+    const key = lineKey({ productId: p.id, formatId: f.formatId, trozoGrams: g });
+    setLines((ls) => {
+      const i = ls.findIndex((l) => lineKey(l) === key);
+      if (i >= 0) return ls.map((l, k) => (k === i ? { ...l, qty: Math.round((l.qty + qty) * 1000) / 1000 } : l));
+      return [...ls, { productId: p.id, productName: p.name, formatId: f.formatId, formatLabel: f.label, unit: 'kg', qty, trozoGrams: g, subtotalCLP: computeLineSubtotal(f, qty), unitPriceSnapshotCLP: f.pricePerKgCLP }];
+    });
+    closeAdd();
+  }
+
   function addLine() {
-    if (!picked || !fmt) return;
+    if (!picked) return;
+    if (cutting) { addTrozo(picked); return; }
+    if (!fmt) return;
     const qty = Number(addQty.replace(',', '.'));
     if (!Number.isFinite(qty) || qty <= 0) { setError('Indique una cantidad mayor que cero.'); return; }
     const key = lineKey({ productId: picked.id, formatId: fmt.formatId });
@@ -69,7 +94,7 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
       if (i >= 0) return ls.map((l, k) => (k === i ? { ...l, qty: Math.round((l.qty + qty) * 1000) / 1000 } : l));
       return [...ls, { productId: picked.id, productName: picked.name, formatId: fmt.formatId, formatLabel: fmt.label, unit: fmt.unit, qty, subtotalCLP, unitPriceSnapshotCLP: fmt.priceCLP ?? fmt.pricePerKgCLP }];
     });
-    setPicked(null); setFmt(null); setQ(''); setAddQty(''); setError(null);
+    closeAdd();
   }
 
   async function save() {
@@ -91,15 +116,18 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
               <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className={'text-sm text-charcoal-900 ' + (l.qty === 0 ? 'line-through' : '')}>{l.sample && <SampleTag />}{l.productName}</p>
-                <p className="text-[11px] text-charcoal-400">{l.formatLabel}{before.has(lineKey(l)) && before.get(lineKey(l)) !== l.qty ? ` · antes ${l.sample ? sampleLabel({ qty: before.get(lineKey(l))!, unit: l.unit }) : formatQty(before.get(lineKey(l))!, l.unit)}` : ''}{!before.has(lineKey(l)) ? ' · nuevo' : ''}</p>
+                <p className="text-[11px] text-charcoal-400">{l.formatLabel}{before.has(lineKey(l)) && before.get(lineKey(l)) !== l.qty ? ` · antes ${l.sample ? sampleLabel({ qty: before.get(lineKey(l))!, unit: l.unit }) : lineQty(l, before.get(lineKey(l))!)}` : ''}{!before.has(lineKey(l)) ? ' · nuevo' : ''}</p>
               </div>
               {l.sample ? (
                 <span className="text-sm text-charcoal-700">{l.qty > 0 ? sampleLabel(l) : '—'}</span>
+              ) : l.trozoGrams ? (
+                <input type="number" inputMode="numeric" min={0} step={1} value={trozoCount(l, l.qty) ?? Math.round((l.qty * 1000) / l.trozoGrams)}
+                  onChange={(e) => setQty(i, trozoKg(l.trozoGrams!, Math.round(Number(e.target.value))))} aria-label={`Trozos de ${l.productName} de ${l.trozoGrams} g`} title={kgLabel(l.qty)} className="field h-9 w-24 text-sm text-right" />
               ) : (
                 <input type="number" inputMode="decimal" min={0} step={l.unit === 'kg' ? 0.1 : 1} value={l.qty}
                   onChange={(e) => setQty(i, Number(e.target.value))} aria-label={`Cantidad de ${l.productName}`} className="field h-9 w-24 text-sm text-right" />
               )}
-              <span className="text-[11px] text-charcoal-400 w-6">{l.sample ? '' : l.unit === 'unidad' ? 'u' : l.unit}</span>
+              <span className="text-[11px] text-charcoal-400 w-6">{l.sample ? '' : l.unit === 'unidad' || l.trozoGrams ? 'u' : l.unit}</span>
               {l.qty > 0
                 ? <button type="button" onClick={() => setQty(i, 0)} className="text-xs underline text-red-700">Quitar</button>
                 : <button type="button" onClick={() => setQty(i, before.get(lineKey(l)) ?? 1)} className="text-xs underline text-charcoal-500">Volver</button>}
@@ -124,12 +152,14 @@ export function EditOrderDialog({ order, uid, onClose }: { order: Order; uid: st
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-charcoal-900">{picked.name}</span>
-                <select value={fmt?.formatId ?? ''} onChange={(e) => setFmt(picked.formats.find((f) => f.formatId === e.target.value) ?? null)} className="field h-9 text-sm">
+                <select value={cutting ? CUT : fmt?.formatId ?? ''} onChange={(e) => { setCutting(e.target.value === CUT); setFmt(picked.formats.find((f) => f.formatId === e.target.value) ?? null); setAddQty(''); setError(null); }} aria-label="Formato" className="field h-9 text-sm">
                   {picked.formats.map((f) => <option key={f.formatId} value={f.formatId}>{f.label}</option>)}
+                  {trozoSource(picked) && <option value={CUT}>Trozo (peso exacto)</option>}
                 </select>
-                <input type="number" inputMode="decimal" min={0} step={fmt?.unit === 'kg' ? 0.1 : 1} value={addQty} onChange={(e) => setAddQty(e.target.value)} placeholder={fmt?.unit === 'kg' ? 'kg' : 'unidades'} className="field h-9 w-24 text-sm" />
+                {cutting && <input inputMode="numeric" value={grams} onChange={(e) => setGrams(e.target.value)} placeholder="gramos" aria-label="Peso del trozo en gramos" className="field h-9 w-24 text-sm" />}
+                <input type="number" inputMode="decimal" min={0} step={fmt?.unit === 'kg' ? 0.1 : 1} value={addQty} onChange={(e) => setAddQty(e.target.value)} placeholder={cutting ? '1 trozo' : fmt?.unit === 'kg' ? 'kg' : 'unidades'} aria-label="Cantidad" className="field h-9 w-24 text-sm" />
                 <Button size="sm" onClick={addLine}>Agregar</Button>
-                <button type="button" onClick={() => { setPicked(null); setFmt(null); }} className="text-xs underline text-charcoal-500">Cancelar</button>
+                <button type="button" onClick={closeAdd} className="text-xs underline text-charcoal-500">Cancelar</button>
               </div>
             )}
             <p className="text-[11px] text-charcoal-400">Para agregar una muestra, use «+ Muestra» en un pedido nuevo.</p>

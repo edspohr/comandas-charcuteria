@@ -18,6 +18,7 @@ import { documentsSince, suggestDocuments, suggestionHint } from '@/domain/linki
 import { can } from '@/domain/permissions';
 import { ORDER_STATUS_LABEL, type Order } from '@/domain/types';
 import { describeFirestoreError } from '@/lib/errors';
+import { lineQty } from '@/domain/trozos';
 import { formatDateShort, formatQty } from '@/lib/format';
 import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 
@@ -137,7 +138,7 @@ export default function PendienteBsale() {
               <li key={o.id} className="p-3 flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0">
                   <p className="text-sm"><span className="font-mono">{o.transferBsale?.ref ?? `TR-${o.id}`}</span> · <span className="text-charcoal-500">{new Date(o.transferBsale?.at ?? o.updatedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</span></p>
-                  <p className="text-xs text-charcoal-500">{o.lines.filter((l) => !l.sample && (l.packedQty ?? l.reservedQty) > 0).map((l) => `${formatQty(l.packedQty ?? l.reservedQty, l.unit)} ${l.productName}`).join(' · ')}</p>
+                  <p className="text-xs text-charcoal-500">{o.lines.filter((l) => !l.sample && (l.packedQty ?? l.reservedQty) > 0).map((l) => `${lineQty(l, l.packedQty ?? l.reservedQty)} ${l.productName}${l.trozoGrams ? ` ${l.formatLabel}` : ''}`).join(' · ')}</p>
                 </div>
                 {canAct && <Button size="sm" variant="secondary" disabled={busy != null} onClick={() => run(o.id, () => markTransferLoadedManually(o, uid))}>{busy === o.id ? '…' : 'Ya lo hice a mano'}</Button>}
               </li>
@@ -153,7 +154,7 @@ export default function PendienteBsale() {
               <li key={o.id} className="p-3 flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0">
                   <p className="text-sm"><span className="font-mono">MU-{o.id}</span> · <span className="font-semibold text-charcoal-900">{o.clientSnapshot.fantasyName ?? o.clientSnapshot.name}</span></p>
-                  <p className="text-xs text-charcoal-500">{o.lines.filter((l) => l.sample && !l.shortReason).map((l) => `${formatQty(l.packedQty ?? l.reservedQty, l.unit)} ${l.productName}`).join(' · ')}</p>
+                  <p className="text-xs text-charcoal-500">{o.lines.filter((l) => l.sample && !l.shortReason).map((l) => `${lineQty(l, l.packedQty ?? l.reservedQty)} ${l.productName}${l.trozoGrams ? ` ${l.formatLabel}` : ''}`).join(' · ')}</p>
                 </div>
                 {canAct && (
                   <div className="flex gap-2 shrink-0">

@@ -60,6 +60,35 @@ describe.skipIf(!enabled)('flujos reales del SDK contra emuladores, sin Bsale re
   const r2=await a.orders.createOrder('seller-a',{...input(),source:'pasted',lines:[bulk]});
   expect((await db.doc(`orders/${r2.orderId}`).get()).data()).toMatchObject({totalCLP:30000,lines:[{formatId:'granel-kg',unitPriceSnapshotCLP:20000}]});
  });
+ it('trozos de peso exacto: dos gramajes reservan kilos de la pieza, se editan, se arman con peso real y liberan todo al eliminar',async()=>{
+  const a=await session('seller-a');
+  await db.doc('products/qa-pieza').set({id:'qa-pieza',name:'Guanciale QA',active:true,discontinued:false,category:'qa',formats:[{formatId:'pieza',label:'Pieza entera',unit:'unidad',pricePerKgCLP:22000,retailPricePerKgCLP:30000,avgWeightKg:1.5}]});
+  await db.doc('stock/qa-pieza__pieza').set({productId:'qa-pieza',formatId:'pieza',onHand:1,reserved:0});
+  const trozo=(g:number,n:number)=>({productId:'qa-pieza',productName:'Guanciale QA',formatId:'pieza',formatLabel:`Trozo ${g} g`,unit:'kg' as const,qty:g*n/1000,trozoGrams:g});
+  // Sin formato, como un pedido repetido: el precio sale del catálogo.
+  const r=await a.orders.createOrder('seller-a',{...input(),lines:[trozo(231,3),trozo(359,1)]});
+  const get=async()=>(await db.doc(`orders/${r.orderId}`).get()).data()!;
+  const reserved=async()=>(await db.doc('stock/qa-pieza__pieza').get()).get('reserved');
+  expect(await get()).toMatchObject({status:'confirmado_parcial',totalCLP:15246+7898,lines:[{trozoGrams:231,qty:0.693,reservedQty:0.693,unitPriceSnapshotCLP:22000,subtotalCLP:15246},{trozoGrams:359,qty:0.359,pendingProductionQty:0.052}]});
+  expect(await reserved()).toBeCloseTo(1,6);
+  await pin('seller-a','modificar_pedido',r.orderId);
+  await a.orders.editOrderLines(r.orderId,[trozo(231,2),trozo(359,1)],'seller-a');
+  const edited=await get();
+  expect(edited.lines).toMatchObject([{trozoGrams:231,qty:0.462,subtotalCLP:10164},{trozoGrams:359,qty:0.359}]);
+  expect(edited.changes.at(-1).items).toMatchObject([{trozoGrams:231,before:0.693,after:0.462}]);
+  const p=await session('packer');await p.orders.assignPacker(r.orderId,'packer');
+  await p.orders.markArmado(r.orderId,[{productId:'qa-pieza',formatId:'pieza',trozoGrams:231,packedQty:0.47},{productId:'qa-pieza',formatId:'pieza',trozoGrams:359,packedQty:0.355}],'packer');
+  expect((await get()).lines).toMatchObject([{trozoGrams:231,packedQty:0.47,subtotalCLP:10340},{trozoGrams:359,packedQty:0.355,subtotalCLP:7810}]);
+  await pin('seller-a','eliminar_pedido',r.orderId);
+  await a.orders.deleteOrder(r.orderId,'seller-a','prueba QA');
+  expect(await reserved()).toBeCloseTo(0,6);
+ });
+ it('un trozo a precio detalle sin formato guardado usa la lista detalle',async()=>{
+  const a=await session('seller-a');
+  await db.doc('products/qa-pieza').set({id:'qa-pieza',name:'Guanciale QA',active:true,discontinued:false,category:'qa',formats:[{formatId:'pieza',label:'Pieza entera',unit:'unidad',pricePerKgCLP:22000,retailPricePerKgCLP:30000,avgWeightKg:1.5}]});
+  const r=await a.orders.createOrder('seller-a',{...input(),priceList:'detalle' as const,lines:[{productId:'qa-pieza',productName:'Guanciale QA',formatId:'pieza',formatLabel:'Trozo 231 g',unit:'kg' as const,qty:0.231,trozoGrams:231}]});
+  expect((await db.doc(`orders/${r.orderId}`).get()).data()).toMatchObject({totalCLP:6930,priceList:'detalle',lines:[{formatLabel:'Trozo 231 g',unitPriceSnapshotCLP:30000}]});
+ });
  it('una creación con identidad falsa no se reintenta ni escribe datos',async()=>{
   const a=await session('seller-a');const before=(await db.doc('counters/orders-2026').get()).get('last');
   await expect(a.orders.createOrder('seller-b',input())).rejects.toThrow();

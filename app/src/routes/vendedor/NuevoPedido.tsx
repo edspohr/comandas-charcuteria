@@ -223,7 +223,7 @@ export default function NuevoPedido() {
             update('lines', lastOrder.lines.filter((l) => !l.sample).map((l) => ({
               productId: l.productId, productName: l.productName,
               formatId: l.formatId, formatLabel: l.formatLabel,
-              unit: l.unit, qty: l.qty, notes: l.notes,
+              unit: l.unit, qty: l.qty, notes: l.notes, trozoGrams: l.trozoGrams,
             })));
             goto(2);
           }}
@@ -272,7 +272,7 @@ export default function NuevoPedido() {
             update('lines', lastOrder.lines.filter((l) => !l.sample).map((l) => ({
               productId: l.productId, productName: l.productName,
               formatId: l.formatId, formatLabel: l.formatLabel,
-              unit: l.unit, qty: l.qty, notes: l.notes,
+              unit: l.unit, qty: l.qty, notes: l.notes, trozoGrams: l.trozoGrams,
             })));
           } : undefined}
         />

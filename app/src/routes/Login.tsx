@@ -258,7 +258,7 @@ function LoginCard({ onPin }: { onPin: () => void }) {
 // ---------- Cómo viaja un pedido ----------
 
 const STEPS: Array<{ who: string; title: string; text: string }> = [
-  { who: 'Vendedor', title: 'Toma el pedido', text: 'Cliente, productos (los habituales del cliente primero, y todos también a granel por kilo), fecha y horario en que el cliente recibe, viendo el stock disponible. Lo confirma con su PIN. Si falta producto, la app avisa a producción.' },
+  { who: 'Vendedor', title: 'Toma el pedido', text: 'Cliente, productos (los habituales del cliente primero, y todos también a granel por kilo o en trozos del peso exacto que pida), fecha y horario en que el cliente recibe, viendo el stock disponible. Lo confirma con su PIN. Si falta producto, la app avisa a producción.' },
   { who: 'Producción', title: 'Produce lo que falta', text: 'Ve lo que esperan los pedidos de hoy y los próximos días. Carga lo producido con una foto de la planilla o a mano, y entra a Bsale como recepción.' },
   { who: 'Despacho', title: 'Arma con peso real', text: 'Toma los pedidos por hora de entrega, registra lo que realmente se empacó y rotula las muestras.' },
   { who: 'Administración', title: 'Factura en el POS', text: 'Emite en Bsale con los pesos del armado. Comandas sugiere el documento de cada pedido y la oficina lo confirma con su PIN.' },

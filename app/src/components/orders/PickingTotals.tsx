@@ -3,7 +3,7 @@ import { Backdrop, SHEET_PANEL } from '@/components/ui/Sheet';
 import Button from '@/components/ui/Button';
 import { pickingTotals } from '@/domain/picking';
 import type { Order } from '@/domain/types';
-import { formatQty } from '@/lib/format';
+import { lineQty } from '@/domain/trozos';
 import { PrinterSettingsDialog, usePrintOrders } from '@/components/orders/PrintTicket';
 
 // Hoja «Total en armado»: lo que hay que ir a buscar para los pedidos tomados.
@@ -40,9 +40,9 @@ export default function PickingTotals({ orders, uid, onClose }: { orders: Order[
                   <input type="checkbox" checked={checked.has(r.key)} onChange={() => toggle(r.key)} className="w-5 h-5 accent-charcoal-900" />
                   <span className="min-w-0 flex-1">
                     <span className={'block text-sm text-charcoal-900 ' + (checked.has(r.key) ? 'line-through' : '')}>{r.productName}{r.sample && <span className="ml-1 text-[10px] uppercase tracking-display text-brass-700">muestra</span>}</span>
-                    <span className="block text-[11px] text-charcoal-400">{r.formatLabel} · {r.orders} pedido{r.orders === 1 ? '' : 's'}{r.pendingQty > 0 && <span className="text-red-700"> · faltan {formatQty(r.pendingQty, r.unit)} de producción</span>}</span>
+                    <span className="block text-[11px] text-charcoal-400">{r.formatLabel} · {r.orders} pedido{r.orders === 1 ? '' : 's'}{r.pendingQty > 0 && <span className="text-red-700"> · faltan {lineQty(r, r.pendingQty)} de producción</span>}</span>
                   </span>
-                  <span className="shrink-0 text-base font-semibold text-charcoal-900 tabular-nums">{formatQty(r.qty, r.unit)}</span>
+                  <span className="shrink-0 text-base font-semibold text-charcoal-900 tabular-nums">{lineQty(r, r.qty)}</span>
                 </label>
               </li>
             ))}

@@ -39,8 +39,9 @@ export function sampleLine(p: Product, grams = SAMPLE_DEFAULT_GRAMS, notes?: str
 }
 
 // A line's identity inside an order: a sample of Coppa comes out of the same
-// bulk format as a regular Coppa line, so product+format alone collide.
-export const lineKey = (l: Pick<OrderLine, 'productId' | 'formatId' | 'sample'>) => `${l.productId}::${l.formatId}${l.sample ? '::muestra' : ''}`;
+// bulk format as a regular Coppa line, so product+format alone collide. Same
+// for trozos: 231 g and 359 g of one product are two lines.
+export const lineKey = (l: Pick<OrderLine, 'productId' | 'formatId' | 'sample' | 'trozoGrams'>) => `${l.productId}::${l.formatId}${l.sample ? '::muestra' : ''}${l.trozoGrams ? `::trozo-${l.trozoGrams}` : ''}`;
 
 // Muestras a nombre del vendedor, sin cliente (06-11, Edmundo): el pedido
 // lleva un «cliente» virtual por vendedor que no existe en clients/* ni en

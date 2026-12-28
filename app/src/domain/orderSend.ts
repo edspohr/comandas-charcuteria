@@ -27,7 +27,7 @@ export function sendFingerprint(i: DraftOrderInput): string {
     i.deliveryWindow?.from ?? '', i.deliveryWindow?.to ?? '', i.deliveryWindow?.note ?? '', i.fantasyName ?? '', i.priceList ?? 'mayorista',
     i.exception ? [i.exception.kinds, i.exception.note] : null, i.opportunityId ?? '',
     i.shipping ? [i.shipping.carrier, i.shipping.amountCLP, i.shipping.comuna ?? ''] : null,
-    i.lines.map((l) => [l.productId, l.formatId, l.qty, l.notes ?? '', !!l.sample, l.sampleGrams ?? 0]),
+    i.lines.map((l) => [l.productId, l.formatId, l.qty, l.notes ?? '', !!l.sample, l.sampleGrams ?? 0, ...(l.trozoGrams ? [l.trozoGrams] : [])]),
   ]);
   let h = 0x811c9dc5;
   for (let n = 0; n < body.length; n++) h = Math.imul(h ^ body.charCodeAt(n), 0x01000193) >>> 0;

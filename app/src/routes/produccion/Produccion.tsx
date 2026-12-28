@@ -98,7 +98,7 @@ export default function Produccion() {
         <button className="text-sm underline mb-4" onClick={() => setView('elaboraciones')}>Ir a Insumos y producción</button>
         {view === 'foto'
           ? <ProduccionIA user={user} photo={photo} onRetake={() => camera.current?.click()} onClearPhoto={() => setPhoto(null)} onDone={done} />
-          : <RegistrarProduccion user={user} products={products} initial={prefill} suggestions={todo.map((t) => lineOf(t.row))} onDone={done} />}
+          : <RegistrarProduccion user={user} products={products} initial={prefill} suggestions={todo.filter((t) => !t.row.cut).map((t) => lineOf(t.row))} onDone={done} />}
       </div>
     );
   }
@@ -171,10 +171,10 @@ export default function Produccion() {
             <section key={g.key}>
               <div className="flex items-center justify-between mb-2">
                 <p className="eyebrow">{g.title} · {g.items.length}</p>
-                {canReceive && g.items.length > 1 && <button onClick={() => registerFor(g.items.map((t) => lineOf(t.row)))} className="text-xs underline text-charcoal-500 hover:text-charcoal-900">Registrar todo esto</button>}
+                {canReceive && g.items.filter((t) => !t.row.cut).length > 1 && <button onClick={() => registerFor(g.items.filter((t) => !t.row.cut).map((t) => lineOf(t.row)))} className="text-xs underline text-charcoal-500 hover:text-charcoal-900">Registrar todo esto</button>}
               </div>
               <ul className="space-y-2">
-                {g.items.map((t) => <TodoCard key={`${t.row.productId}::${t.row.formatId}`} item={t} today={today} tomorrow={tomorrow} onRegister={canReceive ? () => registerFor([lineOf(t.row)]) : undefined} />)}
+                {g.items.map((t) => <TodoCard key={`${t.row.productId}::${t.row.formatId}${t.row.cut ? '::trozo' : ''}`} item={t} today={today} tomorrow={tomorrow} onRegister={canReceive && !t.row.cut ? () => registerFor([lineOf(t.row)]) : undefined} />)}
               </ul>
             </section>
           ))}
@@ -227,7 +227,7 @@ function TodoCard({ item, today, tomorrow, onRegister }: { item: { row: DemandRo
               {waiting.length} pedido{waiting.length === 1 ? '' : 's'} · primero {first.clientName}, {dayLabel(first.requestedDate, today, tomorrow)}{first.window ? ` ${first.window}` : ''}
             </p>
           )}
-          <p className="text-[11px] text-charcoal-300 mt-0.5">Bsale {formatQty(r.onHand, r.unit)} · reservado {formatQty(r.reserved, r.unit)} <span className="underline ml-1">{open ? 'ocultar' : 'ver pedidos'}</span></p>
+          <p className="text-[11px] text-charcoal-300 mt-0.5">{r.cut ? 'Se cortan de la pieza' : <>Bsale {formatQty(r.onHand, r.unit)} · reservado {formatQty(r.reserved, r.unit)}</>} <span className="underline ml-1">{open ? 'ocultar' : 'ver pedidos'}</span></p>
         </button>
         <div className="text-right shrink-0">
           <p className="text-[10px] uppercase tracking-display text-charcoal-300">Producir</p>
@@ -312,7 +312,7 @@ function StockTable({ rows }: { rows: DemandRow[] }) {
       <p className="text-xs text-charcoal-300 mb-2">{visible.length} formatos · toque una fila para ver los pedidos</p>
       <DataTable<DemandRow>
         rows={visible}
-        rowKey={(r) => `${r.productId}::${r.formatId}`}
+        rowKey={(r) => `${r.productId}::${r.formatId}${r.cut ? '::trozo' : ''}`}
         dense
         rowTone={(r) => (r.onHand < r.reserved ? 'bad' : r.toProduce > 0 ? 'warn' : undefined)}
         columns={[

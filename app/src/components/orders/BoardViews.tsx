@@ -10,6 +10,7 @@ import { COLUMNS, columnFor, type ActionKind, type ColumnId, type Tone } from '@
 import { ORDER_STATUS_LABEL, type Order } from '@/domain/types';
 import { addDaysIso, formatDateShort, formatQty, todayInSantiago } from '@/lib/format';
 import { awaitingApproval } from '@/domain/exceptions';
+import { lineQty } from '@/domain/trozos';
 import { lineKey } from '@/domain/samples';
 import { formatCLP, orderGrandTotal } from '@/lib/pricing';
 
@@ -51,7 +52,7 @@ export function LinesSummary({ order, max = 8, size = 'md' }: { order: Order; ma
     <ul className={'mt-1.5 space-y-0.5 text-charcoal-800 ' + (size === 'md' ? 'text-[13px]' : 'text-xs')}>
       {lines.slice(0, max).map((l) => (
         <li key={lineKey(l)} className="leading-snug">
-          <span className="font-semibold tabular-nums">{l.sample ? sampleLabel(l) : formatQty(l.qty, l.unit)}</span>{' '}
+          <span className="font-semibold tabular-nums">{l.sample ? sampleLabel(l) : lineQty(l, l.qty)}</span>{' '}
           {l.sample && <SampleTag />}{l.productName} <span className="text-charcoal-500">{l.formatLabel}</span>
           {l.notes && <span className="block text-brass-800 font-medium">› {l.notes}</span>}
         </li>
@@ -251,10 +252,10 @@ export function OrderDrawer({ order, tone, action, onAction, onClose, detailTo, 
               <li key={i} className="px-3 py-2">
                 <div className="flex justify-between gap-3">
                   <span className="text-charcoal-900">{l.sample && <SampleTag />}{l.productName} <span className="text-charcoal-300 text-xs">{l.formatLabel}</span></span>
-                  <span className="tabular-nums shrink-0">{l.sample ? sampleLabel(l) : formatQty(l.qty, l.unit)}</span>
+                  <span className="tabular-nums shrink-0">{l.sample ? sampleLabel(l) : lineQty(l, l.qty)}</span>
                 </div>
                 <p className="text-[11px] text-charcoal-500">
-                  {l.packedQty != null ? `Empacado ${formatQty(l.packedQty, l.unit)}${l.packedWeightKg ? ` · ${l.packedWeightKg} kg` : ''}` : l.pendingProductionQty > 0 ? `Reservado ${formatQty(l.reservedQty, l.unit)} · a producción ${formatQty(l.pendingProductionQty, l.unit)}` : `Reservado ${formatQty(l.reservedQty, l.unit)}`}
+                  {l.packedQty != null ? `Empacado ${lineQty(l, l.packedQty)}${l.packedWeightKg ? ` · ${l.packedWeightKg} kg` : ''}` : l.pendingProductionQty > 0 ? `Reservado ${lineQty(l, l.reservedQty)} · a producción ${lineQty(l, l.pendingProductionQty)}` : `Reservado ${lineQty(l, l.reservedQty)}`}
                   {l.shortReason ? ` · faltó: ${l.shortReason}` : ''}{l.notes ? ` · ${l.notes}` : ''}
                   {showMoney && l.subtotalCLP ? <span className="float-right">{formatCLP(l.subtotalCLP)}</span> : null}
                 </p>

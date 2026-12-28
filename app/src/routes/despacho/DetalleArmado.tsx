@@ -4,6 +4,7 @@ import OrderTotal from '@/components/orders/OrderTotal';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '@/components/ui/Button';
 import SampleTag from '@/components/orders/SampleTag';
+import { kgLabel, lineQty } from '@/domain/trozos';
 import { lineKey, sampleLabel } from '@/domain/samples';
 import Stepper from '@/components/ui/Stepper';
 import StatusPill from '@/components/ui/StatusPill';
@@ -12,7 +13,6 @@ import { assignPacker, markArmado, useOrder } from '@/data/orders';
 import { ChangeNoticeBox, ChangesHistory } from '@/components/orders/OrderChanges';
 import { PrintOrderButton, usePrintOrders } from '@/components/orders/PrintTicket';
 import { loadPrinter } from '@/lib/printer';
-import { formatQty } from '@/lib/format';
 import { describeFirestoreError } from '@/lib/errors';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import { formatCLP } from '@/lib/pricing';
@@ -99,12 +99,13 @@ export default function DetalleArmado() {
           const s = state[k];
           const parsedWeight = s?.packedWeightKg ? Number(s.packedWeightKg) : undefined;
           if (s?.short) {
-            return { productId: l.productId, formatId: l.formatId, sample: l.sample, packedQty: 0, shortReason: s.shortReason.trim() || 'Faltó' };
+            return { productId: l.productId, formatId: l.formatId, sample: l.sample, trozoGrams: l.trozoGrams, packedQty: 0, shortReason: s.shortReason.trim() || 'Faltó' };
           }
           return {
             productId: l.productId,
             formatId: l.formatId,
             sample: l.sample,
+            trozoGrams: l.trozoGrams,
             packedQty: s?.packedQty ?? l.reservedQty,
             packedWeightKg: Number.isFinite(parsedWeight) ? parsedWeight : undefined,
           };
@@ -207,13 +208,13 @@ export default function DetalleArmado() {
                 </div>
                 <div className="text-right shrink-0">
                   <p className="eyebrow">{line.sample ? 'Muestra' : 'Vendido'}</p>
-                  <p className="font-semibold text-charcoal-700 mt-0.5">{line.sample ? sampleLabel(line) : formatQty(line.qty, line.unit)}</p>
+                  <p className="font-semibold text-charcoal-700 mt-0.5">{line.sample ? sampleLabel(line) : lineQty(line, line.qty)}</p>
                   {!strictStock && line.pendingProductionQty > 0 && (
                     <p className="text-[10px] uppercase tracking-display text-brass-700 mt-0.5">Sin stock en Bsale</p>
                   )}
                   {line.reservedQty !== line.qty && (
                     <p className="text-[10px] uppercase tracking-display text-brass-700 mt-0.5">
-                      Reserv. {formatQty(line.reservedQty, line.unit)}
+                      Reserv. {lineQty(line, line.reservedQty)}
                     </p>
                   )}
                 </div>
@@ -244,7 +245,7 @@ export default function DetalleArmado() {
                     </div>
                   ) : (
                     <p className="text-sm text-charcoal-700 font-medium">
-                      {line.packedQty != null ? formatQty(line.packedQty, line.unit) : '—'}
+                      {line.packedQty != null ? line.trozoGrams ? kgLabel(line.packedQty) : lineQty(line, line.packedQty) : '—'}
                       {showWeightDelta && (
                         <span className="ml-2 text-xs text-charcoal-300">
                           · peso real {line.packedWeightKg} kg
@@ -270,12 +271,13 @@ export default function DetalleArmado() {
                       </div>
                     ) : (
                       <>
+                        {line.trozoGrams && <p className="text-[11px] text-charcoal-500">Peso total de los trozos, en kg. Pedido: {kgLabel(line.qty)}. Corrija si la balanza marca otro peso.</p>}
                         <Stepper
                           value={packed}
                           onChange={(v) => setState((prev) => ({ ...prev, [k]: { ...s, packedQty: v } }))}
-                          step={line.sample && line.unit === 'kg' ? 0.01 : line.unit === 'kg' ? 0.5 : 1}
-                          decimals={line.sample && line.unit === 'kg' ? 3 : line.unit === 'kg' ? 2 : 0}
-                          quick={line.sample ? (line.unit === 'kg' ? [0.05, 0.08, 0.1] : [1]) : line.unit === 'kg' ? [0.5, 1, 5] : [1, 5, 10]}
+                          step={line.trozoGrams ? line.trozoGrams / 1000 : line.sample && line.unit === 'kg' ? 0.01 : line.unit === 'kg' ? 0.5 : 1}
+                          decimals={line.trozoGrams ? 3 : line.sample && line.unit === 'kg' ? 3 : line.unit === 'kg' ? 2 : 0}
+                          quick={line.trozoGrams ? [] : line.sample ? (line.unit === 'kg' ? [0.05, 0.08, 0.1] : [1]) : line.unit === 'kg' ? [0.5, 1, 5] : [1, 5, 10]}
                         />
                         {showWeight && (
                           <div>

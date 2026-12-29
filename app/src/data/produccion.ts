@@ -10,13 +10,16 @@ import {
   orderBy,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { addReserved, stockPerUnit, unitsIn } from '@/domain/pieceStock';
 import { windowTimes } from '@/domain/delivery';
-import type { Order, OrderStatus, StockDoc, StockMovement } from '@/domain/types';
+import type { Order, OrderStatus, StockDoc, StockMovement, Unit } from '@/domain/types';
 import { stockDocId } from '@/domain/types';
 import { useProducts } from './products';
 import { useAllStock } from './stock';
 import { addDaysIso, todayInSantiago } from '@/lib/format';
 import { describeFirestoreError } from '@/lib/errors';
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 // Orders that still consume/hold reservations or have pending production
 const OPEN_STATUSES: OrderStatus[] = [
@@ -33,6 +36,8 @@ export interface DemandRow {
   onHand: number;
   reserved: number;
   available: number;
+  // Unidad de onHand/reserved/available: kg en piezas que Bsale lleva por peso.
+  stockUnit: Unit;
   confirmedDemand: number;      // sum of reservedQty across open orders
   pendingProduction: number;    // sum of pendingProductionQty across open orders
   // Trozos que se cortan de un formato que se cuenta en piezas: van en kg y
@@ -94,6 +99,7 @@ export function useProduccionData(): {
           formatId: f.formatId,
           formatLabel: f.label,
           unit: f.unit,
+          stockUnit: s?.kgPerUnit ? 'kg' : f.unit,
           onHand: s?.onHand ?? 0,
           reserved: s?.reserved ?? 0,
           available: Math.max(0, (s?.onHand ?? 0) - (s?.reserved ?? 0)),
@@ -112,7 +118,7 @@ export function useProduccionData(): {
         let row = base;
         if (l.trozoGrams && base.unit !== 'kg') {
           const cutKey = `${key}__trozo`;
-          row = byPF.get(cutKey) ?? { ...base, formatLabel: 'Trozos (kg)', unit: 'kg', cut: true, onHand: 0, reserved: 0, available: 0, confirmedDemand: 0, pendingProduction: 0, toProduce: 0, affectingOrders: [] };
+          row = byPF.get(cutKey) ?? { ...base, formatLabel: 'Trozos (kg)', unit: 'kg', stockUnit: 'kg', cut: true, onHand: 0, reserved: 0, available: 0, confirmedDemand: 0, pendingProduction: 0, toProduce: 0, affectingOrders: [] };
           byPF.set(cutKey, row);
         }
         row.confirmedDemand += l.reservedQty;
@@ -219,22 +225,23 @@ export async function absorbPendingForKey(
     const orderUpdates = new Map<string, { ref: ReturnType<typeof doc>; order: Order; newLines: Order['lines'] }>();
     for (const c of candidates) {
       if (remaining <= 0) break;
-      const move = Math.min(remaining, c.pending);
+      const per = stockPerUnit(c.order.lines[c.lineIdx].unit, prev.kgPerUnit);
+      const move = Math.min(unitsIn(remaining, per), c.pending);
+      if (move <= 0) continue;
       const base = orderUpdates.get(c.order.id)?.newLines ?? c.order.lines;
       const newLines = base.map((l, i) => i !== c.lineIdx ? l : ({
-        ...l,
-        reservedQty: l.reservedQty + move,
-        pendingProductionQty: l.pendingProductionQty - move,
+        ...addReserved(l, move, per),
+        pendingProductionQty: r3(l.pendingProductionQty - move),
       }));
       orderUpdates.set(c.order.id, { ref: c.ref, order: c.order, newLines });
-      remaining -= move;
-      absorbed += move;
+      remaining = r3(remaining - move * per);
+      absorbed = r3(absorbed + move * per);
     }
     if (absorbed === 0) return { absorbed: 0, promoted: [] };
 
     // ---- Writes
     const now = Date.now();
-    tx.update(stockRef, { reserved: prev.reserved + absorbed });
+    tx.update(stockRef, { reserved: r3(prev.reserved + absorbed) });
     const mvRef = doc(collection(db, 'stockMovements'));
     const mv: StockMovement = {
       id: mvRef.id, productId, formatId, qty: absorbed, type: 'reserva', by, at: now,

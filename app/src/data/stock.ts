@@ -1,10 +1,11 @@
 import { sourceStock } from '@/domain/stockSource';
+import { stockPerUnit, unitsIn } from '@/domain/pieceStock';
 import { useEffect, useState } from 'react';
 import { collection, doc, getDocs, onSnapshot, query, runTransaction, where } from 'firebase/firestore';
 import { db, functions } from './firebase';
 import { httpsCallable } from 'firebase/functions';
 import { describeFirestoreError } from '@/lib/errors';
-import { stockDocId, type Order, type StockDoc, type StockMovement } from '@/domain/types';
+import { stockDocId, type Order, type OrderLine, type StockDoc, type StockMovement } from '@/domain/types';
 import { bsale, isRealBsale } from '@/integrations/bsale/client';
 import { absorbPendingForKey } from './produccion';
 import { syncClientsFromBsale } from './clients';
@@ -33,6 +34,13 @@ export function useAllStock(): { stock: Map<string, StockDoc>; loading: boolean;
   return { stock, loading, error };
 }
 
+// En la unidad del pedido: piezas enteras cuando Bsale lleva kilos.
+export function availableUnits(stock: Map<string, StockDoc>, productId: string, formatId: string, unit: OrderLine['unit']): number {
+  const per = stockPerUnit(unit, stock.get(stockDocId(productId, formatId))?.kgPerUnit);
+  return unitsIn(availableFor(stock, productId, formatId), per);
+}
+
+// En la unidad del stock.
 export function availableFor(
   stock: Map<string, StockDoc>,
   productId: string,

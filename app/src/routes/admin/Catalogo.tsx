@@ -125,25 +125,28 @@ function CatalogoStock() {
           ) : <span className="text-charcoal-200">↳</span> },
           { key: 'format', label: 'Formato', mobile: true, render: (r) => <span className="text-charcoal-700">{r.format.label}</span> },
           { key: 'price', label: 'Precio', align: 'right', render: (r) => <span className="text-xs">{unitPriceLabel(r.format) || '—'}</span>, muted: true },
-          { key: 'bsale', label: 'Fábrica', align: 'right', render: (r) => formatQty(r.stock?.onHand ?? 0, r.format.unit) },
-          { key: 'store', label: 'Tienda', align: 'right', render: (r) => r.stock?.storeOnHand != null ? formatQty(r.stock.storeOnHand, r.format.unit) : <span className="text-charcoal-300">—</span>, muted: true },
-          { key: 'storeReserved', label: 'Reserv. tienda', align: 'right', render: r => formatQty(r.stock?.storeReserved ?? 0, r.format.unit), muted: true },
-          { key: 'storeAvailable', label: 'Disp. tienda', align: 'right', mobile: true, render: r => formatQty(Math.max(0, (r.stock?.storeOnHand ?? 0) - (r.stock?.storeReserved ?? 0)), r.format.unit) },
-          { key: 'reserved', label: 'Reserv.', align: 'right', render: (r) => formatQty(r.stock?.reserved ?? 0, r.format.unit), muted: true },
+          { key: 'bsale', label: 'Fábrica', align: 'right', render: (r) => formatQty(r.stock?.onHand ?? 0, stockUnit(r)) },
+          { key: 'store', label: 'Tienda', align: 'right', render: (r) => r.stock?.storeOnHand != null ? formatQty(r.stock.storeOnHand, stockUnit(r)) : <span className="text-charcoal-300">—</span>, muted: true },
+          { key: 'storeReserved', label: 'Reserv. tienda', align: 'right', render: r => formatQty(r.stock?.storeReserved ?? 0, stockUnit(r)), muted: true },
+          { key: 'storeAvailable', label: 'Disp. tienda', align: 'right', mobile: true, render: r => formatQty(Math.max(0, (r.stock?.storeOnHand ?? 0) - (r.stock?.storeReserved ?? 0)), stockUnit(r)) },
+          { key: 'reserved', label: 'Reserv.', align: 'right', render: (r) => formatQty(r.stock?.reserved ?? 0, stockUnit(r)), muted: true },
           { key: 'available', label: 'Disp.', align: 'right', mobile: true, render: (r) => {
             const comp = !!r.stock && r.stock.onHand < r.stock.reserved;
-            return comp ? <Pill tone="bad">comprometido</Pill> : <span className={'font-semibold ' + (r.available > 0 ? 'text-emerald-700' : 'text-red-700')}>{formatQty(r.available, r.format.unit)}</span>;
+            return comp ? <Pill tone="bad">comprometido</Pill> : <span className={'font-semibold ' + (r.available > 0 ? 'text-emerald-700' : 'text-red-700')}>{formatQty(r.available, stockUnit(r))}</span>;
           } },
           { key: 'value', label: 'Valor disp.', align: 'right', render: (r) => {
-            const unit = r.format.priceCLP ?? (r.format.pricePerKgCLP != null ? (r.format.unit === 'kg' ? r.format.pricePerKgCLP : (r.format.avgWeightKg ?? 0) * r.format.pricePerKgCLP) : undefined);
+            const unit = r.format.priceCLP ?? (r.format.pricePerKgCLP != null ? (stockUnit(r) === 'kg' ? r.format.pricePerKgCLP : (r.format.avgWeightKg ?? 0) * r.format.pricePerKgCLP) : undefined);
             return unit && r.available > 0 ? <span className="text-xs">{formatCLP(unit * r.available)}</span> : <span className="text-charcoal-300">—</span>;
           }, muted: true },
         ]}
-        expand={(r) => <Bitacora productId={r.product.id} formatId={r.format.formatId} unit={r.format.unit} />}
+        expand={(r) => <Bitacora productId={r.product.id} formatId={r.format.formatId} unit={stockUnit(r)} />}
       />
     </div>
   );
 }
+
+// Las piezas que Bsale lleva por peso muestran su saldo en kilos.
+const stockUnit = (r: { stock?: { kgPerUnit?: number }; format: ProductFormat }): ProductFormat['unit'] => (r.stock?.kgPerUnit ? 'kg' : r.format.unit);
 
 function Bitacora({ productId, formatId, unit }: { productId: string; formatId: string; unit: ProductFormat['unit'] }) {
   const movements = useStockMovements(productId, formatId, 20);

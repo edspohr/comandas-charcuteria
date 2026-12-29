@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Button from '@/components/ui/Button';
 import SemaphoreBadge from '@/components/ui/SemaphoreBadge';
 import Stepper from '@/components/ui/Stepper';
-import { availableFor, semaphore } from '@/data/stock';
+import { availableFor, availableUnits, semaphore } from '@/data/stock';
 import { type DraftLine } from '@/data/orders';
 import { formatQty } from '@/lib/format';
 import { computeLineSubtotal, formatCLP, unitPriceLabel } from '@/lib/pricing';
@@ -76,7 +76,8 @@ export function FormatPicker({
       </div>
       <ul className="space-y-4">
         {sortFormats(product.formats, preferred?.formatId).map((fmt) => {
-          const av = availableFor(stock, product.id, fmt.formatId);
+          const av = availableUnits(stock, product.id, fmt.formatId, fmt.unit);
+          const inKg = stock.get(`${product.id}__${fmt.formatId}`)?.kgPerUnit ? ` (${formatQty(availableFor(stock, product.id, fmt.formatId), 'kg')})` : '';
           const current = pending[fmt.formatId] ?? { qty: 0, notes: '' };
           const sem = semaphore(av, current.qty || 1);
           return (
@@ -92,7 +93,7 @@ export function FormatPicker({
                   )}
                   {fmt.derived && <span className="block text-[11px] text-charcoal-500">Por peso, laminado o según la nota. Se produce a pedido.</span>}
                 </div>
-                <SemaphoreBadge level={sem} note={`Disponible ${formatQty(av, fmt.unit)}`} />
+                <SemaphoreBadge level={sem} note={`Disponible ${formatQty(av, fmt.unit)}${inKg}`} />
               </div>
               <Stepper
                 value={current.qty}

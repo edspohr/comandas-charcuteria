@@ -3,6 +3,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import type { BsaleApi, RawDocument } from './api';
 import { DOC_PREFIX, requireFactory, type BsaleSettings, type DocKind } from './config';
 import { confirmedMap, documentFromRaw, stripUndefined, syncStock, variantLabels } from './sync';
+import { heldFor, heldStock, isKgVariant } from '../shared/pieceStock';
 import { send } from './writes';
 import { consumeSamples } from './samples';
 import { comunaFromAddress, DEFAULT_CITY, DEFAULT_COMUNA } from './comuna';
@@ -17,7 +18,7 @@ import { comunaFromAddress, DEFAULT_CITY, DEFAULT_COMUNA } from './comuna';
 //   clientId | client{code, company, activity, address, municipality, city},
 //   details[{ variantId, quantity, netUnitValue, comment }], sellerId.
 
-interface OrderLine { productId: string; productName: string; formatId: string; formatLabel: string; unit: string; qty: number; reservedQty: number; packedQty?: number; packedWeightKg?: number; unitPriceSnapshotCLP?: number; subtotalCLP?: number; notes?: string; shortReason?: string; sample?: boolean }
+interface OrderLine { productId: string; productName: string; formatId: string; formatLabel: string; unit: string; qty: number; reservedQty: number; reservedKg?: number; packedQty?: number; packedWeightKg?: number; unitPriceSnapshotCLP?: number; subtotalCLP?: number; notes?: string; shortReason?: string; sample?: boolean }
 interface Order { stockSource?: 'fabrica' | 'tienda'; id: string; kind?: string; status: string; createdBy: string; clientId: string; clientSnapshot: { name: string; rut?: string; address?: string }; lines: OrderLine[]; statusHistory: unknown[]; invoiceRef?: string; totalCLP?: number }
 interface Client { name: string; fantasyName?: string; rut?: string; giro?: string; address?: string; bsaleClientId?: string; invoicingComplete?: boolean }
 interface VariantMirror { variantId: string; label: string; description: string; allowDecimal?: boolean; netPriceCLP?: number; priceCLP?: number }
@@ -39,7 +40,6 @@ export interface InvoicePreview {
   payload: Record<string, unknown>;
 }
 
-const isKgVariant = (v: VariantMirror | undefined) => !!v && (v.allowDecimal === true || /\bkg\b|kilo|granel/i.test(`${v.description} ${v.label}`));
 
 export async function buildInvoice(s: BsaleSettings, orderId: string, wanted?: 'factura' | 'boleta'): Promise<InvoicePreview> {
   const db = getFirestore();
@@ -167,14 +167,14 @@ export async function emitInvoice(api: BsaleApi, s: BsaleSettings, by: string, o
     const order = (await tx.get(ref)).data() as Order;
     // One update per stock doc: a sale and a sample can share the bulk format.
     const release = new Map<string, number>();
-    for (const l of order.lines) if (l.reservedQty > 0) release.set(`${l.productId}__${l.formatId}`, (release.get(`${l.productId}__${l.formatId}`) ?? 0) + l.reservedQty);
+    for (const l of order.lines) if (l.reservedQty > 0) release.set(`${l.productId}__${l.formatId}`, (release.get(`${l.productId}__${l.formatId}`) ?? 0) + heldStock(l));
     const stockSnaps = release.size ? await tx.getAll(...[...release.keys()].map((k) => db.doc(`stock/${k}`))) : [];
     const now = Date.now();
     const heldField = order.stockSource === 'tienda' ? 'storeReserved' : 'reserved';
-    for (const snap of stockSnaps) if (snap.exists) tx.update(snap.ref, { [heldField]: Math.max(0, (snap.data()![heldField] ?? 0) - (release.get(snap.id) ?? 0)) });
+    for (const snap of stockSnaps) if (snap.exists) tx.update(snap.ref, { [heldField]: Math.max(0, Math.round(((snap.data()![heldField] ?? 0) - (release.get(snap.id) ?? 0)) * 1000) / 1000) });
     for (const l of order.lines.filter((x) => x.reservedQty > 0)) {
       const mv = db.collection('stockMovements').doc();
-      tx.set(mv, { id: mv.id, productId: l.productId, formatId: l.formatId, qty: l.packedQty ?? l.reservedQty, type: 'venta_bsale', orderId, by, at: now, reason: l.sample ? `${number} · muestra` : number });
+      tx.set(mv, { id: mv.id, productId: l.productId, formatId: l.formatId, qty: heldFor(l, l.packedQty ?? l.reservedQty), type: 'venta_bsale', orderId, by, at: now, reason: l.sample ? `${number} · muestra` : number });
     }
     tx.set(db.doc(`bsale/sales/documents/${mirror.id}`), { ...stripUndefined(mirror), linkedOrderId: orderId }, { merge: true });
     const late = order.status === 'despachado' || order.status === 'entregado';

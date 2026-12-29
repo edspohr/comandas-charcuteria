@@ -1,8 +1,9 @@
 import { customerFromRaw } from './customers';
-import { getFirestore, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import type { BsaleApi, RawClient, RawDocument, RawStock } from './api';
 import { DOC_PREFIX, docKindFor, loadSettings, patchSettings, type BsaleSettings, type DocKind } from './config';
+import { addReserved, kgPerUnitFor, stockPerUnit, unitsIn } from '../shared/pieceStock';
 import { dayOf, daysBetween, writeFactDays } from './facts';
 
 // Sincronización Bsale → Firestore. Bsale es el dueño del stock, los
@@ -22,7 +23,7 @@ const SYSTEM = 'bsale-sync';
 
 interface CatalogMapDoc { variantId: string; productId?: string; formatId?: string; status: 'sugerido' | 'confirmado' | 'ignorado' }
 
-interface OrderLine { productId: string; formatId: string; reservedQty: number; pendingProductionQty: number; [k: string]: unknown }
+interface OrderLine { productId: string; formatId: string; unit?: string; reservedQty: number; reservedKg?: number; pendingProductionQty: number; [k: string]: unknown }
 interface Order { stockSource?: 'fabrica' | 'tienda'; id: string; status: string; requestedDate: string; createdAt: number; lines: OrderLine[]; statusHistory: unknown[] }
 
 export interface SyncSummary {
@@ -39,6 +40,7 @@ export interface SyncSummary {
   apiCalls?: number;
 }
 
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const key = (productId: string, formatId: string) => `${productId}__${formatId}`;
 
 export async function confirmedMap(db: Firestore): Promise<Map<string, string>> {
@@ -143,12 +145,13 @@ export async function syncStock(api: BsaleApi, settings: BsaleSettings, opts: { 
   // Un registro que ya tiene estos saldos no se vuelve a escribir (28-12): la
   // corrida reescribía ~260 documentos cada 10 minutos aunque nada cambiara, y
   // eso compite con la creación de pedidos y llega a todos los equipos.
-  type Mirror = { onHand?: number; reserved?: number; storeOnHand?: number; storeReserved?: number; bsaleVariantIds?: string[]; balanceReadStartedAt?: number };
+  type Mirror = { onHand?: number; reserved?: number; storeOnHand?: number; storeReserved?: number; bsaleVariantIds?: string[]; balanceReadStartedAt?: number; kgPerUnit?: number };
+  const pieceKg = await pieceWeights(db, new Map([...agg].map(([k, a]) => [k, a.variantIds])));
   const current = new Map<string, Mirror | undefined>();
   if (agg.size) for (const snap of await db.getAll(...[...agg.keys()].map((k) => db.doc(`stock/${k}`)))) current.set(snap.id, snap.data() as Mirror | undefined);
   for (const [k, a] of agg) {
     const seen = current.get(k);
-    if (seen && seen.onHand === a.onHand && seen.storeOnHand === a.storeOnHand && sameIds(seen.bsaleVariantIds, a.variantIds)) {
+    if (seen && seen.onHand === a.onHand && seen.storeOnHand === a.storeOnHand && sameIds(seen.bsaleVariantIds, a.variantIds) && seen.kgPerUnit === pieceKg.get(k)) {
       if ((seen.balanceReadStartedAt ?? 0) <= balanceReadStartedAt && ((seen.reserved ?? 0) > a.onHand || (seen.storeReserved ?? 0) > a.storeOnHand)) compromised.push(k);
       continue;
     }
@@ -162,7 +165,7 @@ export async function syncStock(api: BsaleApi, settings: BsaleSettings, opts: { 
       const [productId, formatId] = k.split('__');
       const changed = prev?.onHand !== a.onHand || prev?.storeOnHand !== a.storeOnHand;
       tx.set(ref, { productId, formatId, onHand: a.onHand, storeOnHand: a.storeOnHand,
-        bsaleVariantId: a.variantIds[0], bsaleVariantIds: a.variantIds, syncedAt: now, balanceReadStartedAt,
+        bsaleVariantId: a.variantIds[0], bsaleVariantIds: a.variantIds, kgPerUnit: pieceKg.get(k) ?? FieldValue.delete(), syncedAt: now, balanceReadStartedAt,
         ...(!snap.exists ? { reserved: 0, storeReserved: 0 } : {}) }, { merge: true });
       if (changed) {
         const mv = db.collection('stockMovements').doc();
@@ -181,6 +184,23 @@ export async function syncStock(api: BsaleApi, settings: BsaleSettings, opts: { 
   const summary: SyncSummary = { at: now, by, mode: 'real', updated, promoted, absorbed, compromised, unmappedVariantsWithStock: unmapped, apiCalls: api.callCount };
   await db.doc('settings/bsaleSync').set(summary, { merge: true });
   return summary;
+}
+
+// Peso por pieza de los formatos cuyo saldo Bsale lleva en kilos (ADR-0020).
+async function pieceWeights(db: Firestore, variantsByKey: Map<string, string[]>): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const productIds = [...new Set([...variantsByKey.keys()].map((k) => k.split('__')[0]))];
+  if (!productIds.length) return out;
+  type Format = { formatId: string; unit: string; pricePerKgCLP?: number; avgWeightKg?: number };
+  const formats = new Map<string, Format>();
+  for (const p of await db.getAll(...productIds.map((id) => db.doc(`products/${id}`)))) for (const f of (p.get('formats') ?? []) as Format[]) formats.set(key(p.id, f.formatId), f);
+  // Solo las que podrían ir por peso; así se leen pocas variantes.
+  const pieces = [...variantsByKey].filter(([k]) => kgPerUnitFor(formats.get(k), [{ allowDecimal: true }]) != null);
+  const ids = [...new Set(pieces.flatMap(([, v]) => v))];
+  if (!ids.length) return out;
+  const variants = new Map((await db.getAll(...ids.map((v) => db.doc(`bsale/catalog/variants/${v}`)))).map((d) => [d.id, d.data()]));
+  for (const [k, v] of pieces) { const kg = kgPerUnitFor(formats.get(k), v.map((id) => variants.get(id))); if (kg) out.set(k, kg); }
+  return out;
 }
 
 // FIFO por fecha pedida: cada línea con pendiente toma lo disponible
@@ -212,7 +232,7 @@ async function absorbForKey(db: Firestore, k: string, by: string, source: 'fabri
     const stockRef = db.doc(`stock/${k}`);
     const stockSnap = await tx.get(stockRef);
     if (!stockSnap.exists) return { absorbed: 0, promoted: [] };
-    const st = stockSnap.data() as { onHand: number; reserved: number; storeOnHand?: number; storeReserved?: number };
+    const st = stockSnap.data() as { onHand: number; reserved: number; storeOnHand?: number; storeReserved?: number; kgPerUnit?: number };
     const field = source === 'tienda' ? 'storeReserved' : 'reserved';
     const held = st[field] ?? 0;
     let remaining = Math.max(0, (source === 'tienda' ? st.storeOnHand ?? 0 : st.onHand) - held);
@@ -231,16 +251,18 @@ async function absorbForKey(db: Firestore, k: string, by: string, source: 'fabri
       let moved = 0;
       const lines = c.order.lines.map((l) => {
         if (remaining <= 0 || l.productId !== productId || l.formatId !== formatId || l.pendingProductionQty <= 0) return l;
-        const m = Math.min(remaining, l.pendingProductionQty);
-        remaining -= m; moved += m;
-        return { ...l, reservedQty: l.reservedQty + m, pendingProductionQty: l.pendingProductionQty - m };
+        const per = stockPerUnit(l.unit, st.kgPerUnit);
+        const m = Math.min(unitsIn(remaining, per), l.pendingProductionQty);
+        if (m <= 0) return l;
+        remaining = r3(remaining - m * per); moved = r3(moved + m * per);
+        return { ...addReserved(l, m, per), pendingProductionQty: r3(l.pendingProductionQty - m) };
       });
-      if (moved > 0) { absorbed += moved; updates.push({ ref: c.ref, order: c.order, lines }); }
+      if (moved > 0) { absorbed = r3(absorbed + moved); updates.push({ ref: c.ref, order: c.order, lines }); }
     }
     if (absorbed === 0) return { absorbed: 0, promoted: [] };
 
     const now = Date.now();
-    tx.update(stockRef, { [field]: held + absorbed });
+    tx.update(stockRef, { [field]: r3(held + absorbed) });
     const mv = db.collection('stockMovements').doc();
     tx.set(mv, { id: mv.id, productId, formatId, qty: absorbed, type: 'reserva', by, at: now, reason: 'Reasignación FIFO tras sync Bsale' });
     const promoted: string[] = [];

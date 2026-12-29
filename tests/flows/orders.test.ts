@@ -83,6 +83,31 @@ describe.skipIf(!enabled)('flujos reales del SDK contra emuladores, sin Bsale re
   await a.orders.deleteOrder(r.orderId,'seller-a','prueba QA');
   expect(await reserved()).toBeCloseTo(0,6);
  });
+ it('piezas con stock en kilos: 89,54 kg cubren 39 de 67; editar, trozo y eliminar cuadran en kilos',async()=>{
+  const a=await session('seller-a');
+  const format={formatId:'pieza',label:'Pieza entera',unit:'unidad' as const,pricePerKgCLP:19660,avgWeightKg:2.25};
+  await db.doc('products/qa-angus').set({id:'qa-angus',name:'Angus QA',active:true,discontinued:false,category:'qa',formats:[format]});
+  await db.doc('stock/qa-angus__pieza').set({productId:'qa-angus',formatId:'pieza',onHand:89.54,reserved:0,kgPerUnit:2.25});
+  const pz=(qty:number)=>({productId:'qa-angus',productName:'Angus QA',formatId:'pieza',formatLabel:'Pieza entera',unit:'unidad' as const,qty,format});
+  const reserved=async()=>(await db.doc('stock/qa-angus__pieza').get()).get('reserved');
+  const r=await a.orders.createOrder('seller-a',{...input(),lines:[pz(67)]});
+  const get=async()=>(await db.doc(`orders/${r.orderId}`).get()).data()!;
+  expect(r.parcialLines).toMatchObject([{missing:28}]);
+  expect(await get()).toMatchObject({status:'confirmado_parcial',totalCLP:2963745,lines:[{qty:67,reservedQty:39,reservedKg:87.75,pendingProductionQty:28}]});
+  expect(await reserved()).toBe(87.75);
+  // Queda 1,79 kg: ni una pieza más, pero sí un trozo de 500 g.
+  await pin('seller-a','crear_pedido');
+  const r2=await a.orders.createOrder('seller-a',{...input(),lines:[pz(1),{...pz(0.5),unit:'kg' as const,trozoGrams:500,formatLabel:'Trozo 500 g',format:{...format,unit:'kg' as const}}]});
+  expect((await db.doc(`orders/${r2.orderId}`).get()).data()).toMatchObject({lines:[{reservedQty:0,pendingProductionQty:1},{reservedQty:0.5,pendingProductionQty:0}]});
+  expect(await reserved()).toBe(88.25);
+  await pin('seller-a','modificar_pedido',r.orderId);
+  await a.orders.editOrderLines(r.orderId,[pz(10)],'seller-a');
+  expect((await get()).lines).toMatchObject([{qty:10,reservedQty:10,reservedKg:22.5,pendingProductionQty:0}]);
+  expect(await reserved()).toBe(23);
+  await pin('seller-a','eliminar_pedido',r.orderId);
+  await a.orders.deleteOrder(r.orderId,'seller-a','prueba QA');
+  expect(await reserved()).toBe(0.5);
+ });
  it('un trozo a precio detalle sin formato guardado usa la lista detalle',async()=>{
   const a=await session('seller-a');
   await db.doc('products/qa-pieza').set({id:'qa-pieza',name:'Guanciale QA',active:true,discontinued:false,category:'qa',formats:[{formatId:'pieza',label:'Pieza entera',unit:'unidad',pricePerKgCLP:22000,retailPricePerKgCLP:30000,avgWeightKg:1.5}]});

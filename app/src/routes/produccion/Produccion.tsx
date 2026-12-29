@@ -227,7 +227,7 @@ function TodoCard({ item, today, tomorrow, onRegister }: { item: { row: DemandRo
               {waiting.length} pedido{waiting.length === 1 ? '' : 's'} · primero {first.clientName}, {dayLabel(first.requestedDate, today, tomorrow)}{first.window ? ` ${first.window}` : ''}
             </p>
           )}
-          <p className="text-[11px] text-charcoal-300 mt-0.5">{r.cut ? 'Se cortan de la pieza' : <>Bsale {formatQty(r.onHand, r.unit)} · reservado {formatQty(r.reserved, r.unit)}</>} <span className="underline ml-1">{open ? 'ocultar' : 'ver pedidos'}</span></p>
+          <p className="text-[11px] text-charcoal-300 mt-0.5">{r.cut ? 'Se cortan de la pieza' : <>Bsale {formatQty(r.onHand, r.stockUnit)} · reservado {formatQty(r.reserved, r.stockUnit)}</>} <span className="underline ml-1">{open ? 'ocultar' : 'ver pedidos'}</span></p>
         </button>
         <div className="text-right shrink-0">
           <p className="text-[10px] uppercase tracking-display text-charcoal-300">Producir</p>
@@ -318,9 +318,9 @@ function StockTable({ rows }: { rows: DemandRow[] }) {
         columns={[
           { key: 'product', label: 'Producto', mobile: true, render: (r) => <div><p className="font-semibold text-charcoal-900">{r.productName}</p><p className="text-[11px] text-charcoal-300">{r.formatLabel}</p></div> },
           { key: 'toProduce', label: 'A producir', align: 'right', mobile: true, render: (r) => r.toProduce > 0 ? <span className="font-semibold text-brass-700">{formatQty(r.toProduce, r.unit)}</span> : <span className="text-charcoal-300">—</span> },
-          { key: 'onHand', label: 'Bsale', align: 'right', render: (r) => formatQty(r.onHand, r.unit) },
-          { key: 'reserved', label: 'Reservado', align: 'right', render: (r) => formatQty(r.reserved, r.unit), muted: true },
-          { key: 'available', label: 'Disponible', align: 'right', mobile: true, render: (r) => r.onHand < r.reserved ? <Pill tone="bad">comprometido</Pill> : <span className={r.available > 0 ? 'text-emerald-700 font-semibold' : 'text-charcoal-500'}>{formatQty(r.available, r.unit)}</span> },
+          { key: 'onHand', label: 'Bsale', align: 'right', render: (r) => formatQty(r.onHand, r.stockUnit) },
+          { key: 'reserved', label: 'Reservado', align: 'right', render: (r) => formatQty(r.reserved, r.stockUnit), muted: true },
+          { key: 'available', label: 'Disponible', align: 'right', mobile: true, render: (r) => r.onHand < r.reserved ? <Pill tone="bad">comprometido</Pill> : <span className={r.available > 0 ? 'text-emerald-700 font-semibold' : 'text-charcoal-500'}>{formatQty(r.available, r.stockUnit)}</span> },
           { key: 'orders', label: 'Pedidos', align: 'right', render: (r) => r.affectingOrders.length || '—', muted: true },
         ]}
         expand={(r) => (

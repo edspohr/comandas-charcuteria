@@ -24,6 +24,7 @@ import { describeFirestoreError } from '@/lib/errors';
 import { computeLineSubtotal, priceProducts } from '@/lib/pricing';
 import { DOCUMENTS_PATH, isRealBsale } from '@/integrations/bsale/client';
 import { lineQty, trozoFormat } from '@/domain/trozos';
+import { addReserved, clearReserved, heldFor, heldStock, stockPerUnit, unitsIn } from '@/domain/pieceStock';
 import { hasSamples, isSampleOnly, isSellerSamplesClientId, lineKey } from '@/domain/samples';
 import { editDetails, isEditable, packingReductions, planLineEdit, type EditDelivery, type EditLine } from '@/domain/orderEdit';
 import { formatWindow, windowFilled, type DeliveryWindow } from '@/domain/delivery';
@@ -51,10 +52,10 @@ async function readStocks(tx: Transaction, lines: Array<Pick<OrderLine, 'product
 // Releases the reservation of every line in one write per stock doc.
 function releaseReserved(tx: Transaction, reads: Map<string, StockRead>, lines: OrderLine[], source?: StockSource) {
   const total = new Map<string, number>();
-  for (const l of lines) if (l.reservedQty > 0) { const id = stockDocId(l.productId, l.formatId); total.set(id, (total.get(id) ?? 0) + l.reservedQty); }
+  for (const l of lines) if (l.reservedQty > 0) { const id = stockDocId(l.productId, l.formatId); total.set(id, (total.get(id) ?? 0) + heldStock(l)); }
   for (const [id, qty] of total) {
     const r = reads.get(id);
-    if (r?.prev) tx.update(r.ref, { [reserveField(source)]: Math.max(0, sourceStock(r.prev, source).reserved - qty) });
+    if (r?.prev) tx.update(r.ref, { [reserveField(source)]: Math.max(0, Math.round((sourceStock(r.prev, source).reserved - qty) * 1000) / 1000) });
   }
 }
 
@@ -156,15 +157,17 @@ export async function createOrder(
     // a sample never takes stock a sale needs.
     const left = new Map([...stockReads].map(([id, r]) => [id, r.prev ? sourceAvailable(r.prev, stockSource) : 0]));
     const order_ = input.lines.map((l, i) => ({ l, i })).sort((a, b) => Number(!!a.l.sample) - Number(!!b.l.sample));
-    const split = new Map<number, { reservedQty: number; pendingProductionQty: number }>();
+    const split = new Map<number, { reservedQty: number; reservedKg?: number; pendingProductionQty: number }>();
     for (const { l, i } of order_) {
       const id = stockDocId(l.productId, l.formatId);
       const available = left.get(id) ?? 0;
-      const reservedQty = Math.min(available, l.qty);
-      left.set(id, available - reservedQty);
+      // Las piezas que Bsale lleva en kilos se reservan enteras y en kilos.
+      const per = stockPerUnit(l.unit, stockReads.get(id)?.prev?.kgPerUnit);
+      const { reservedQty, reservedKg } = addReserved<{ reservedQty: number; reservedKg?: number }>({ reservedQty: 0 }, Math.min(unitsIn(available, per), l.qty), per);
+      left.set(id, Math.round((available - (reservedKg ?? reservedQty)) * 1000) / 1000);
       // Samples never create production demand: without stock, despacho
       // decides at packing time (replace or mark as missing).
-      split.set(i, { reservedQty, pendingProductionQty: l.sample ? 0 : Math.round((l.qty - reservedQty) * 1000) / 1000 });
+      split.set(i, { reservedQty, reservedKg, pendingProductionQty: l.sample ? 0 : Math.round((l.qty - reservedQty) * 1000) / 1000 });
     }
 
     // ---- Decide split per line
@@ -173,7 +176,7 @@ export async function createOrder(
     let anyPending = false;
 
     input.lines.forEach((line, i) => {
-      const { reservedQty, pendingProductionQty } = split.get(i)!;
+      const { reservedQty, reservedKg, pendingProductionQty } = split.get(i)!;
       if (pendingProductionQty > 0) {
         anyPending = true;
         parcialLines.push({
@@ -199,6 +202,7 @@ export async function createOrder(
         qty: line.qty,
         notes: line.notes,
         reservedQty,
+        ...(reservedKg != null ? { reservedKg } : {}),
         pendingProductionQty,
         subtotalCLP,
         unitPriceSnapshotCLP,
@@ -253,11 +257,11 @@ export async function createOrder(
 
     // ---- Writes
     // Only reserve where we could — pending is not written to stock.reserved.
-    const addReserved = new Map<string, number>();
-    for (const line of enriched) if (line.reservedQty > 0) { const id = stockDocId(line.productId, line.formatId); addReserved.set(id, (addReserved.get(id) ?? 0) + line.reservedQty); }
-    for (const [id, qty] of addReserved) {
+    const toHold = new Map<string, number>();
+    for (const line of enriched) if (line.reservedQty > 0) { const id = stockDocId(line.productId, line.formatId); toHold.set(id, (toHold.get(id) ?? 0) + heldStock(line)); }
+    for (const [id, qty] of toHold) {
       const { ref, prev } = stockReads.get(id)!;
-      if (prev) tx.update(ref, { [reserveField(stockSource)]: sourceStock(prev, stockSource).reserved + qty });
+      if (prev) tx.update(ref, { [reserveField(stockSource)]: Math.round((sourceStock(prev, stockSource).reserved + qty) * 1000) / 1000 });
     }
     enriched.forEach((line) => {
       if (line.reservedQty > 0) {
@@ -266,7 +270,7 @@ export async function createOrder(
           id: mvRef.id,
           productId: line.productId,
           formatId: line.formatId,
-          qty: line.reservedQty,
+          qty: heldStock(line),
           type: 'reserva',
           orderId,
           ...(line.sample ? { reason: 'muestra' } : {}),
@@ -605,7 +609,7 @@ export async function vincularDocumento(
         id: mvRef.id,
         productId: line.productId,
         formatId: line.formatId,
-        qty: line.packedQty ?? line.reservedQty,
+        qty: heldFor(line, line.packedQty ?? line.reservedQty),
         type: 'venta_bsale',
         orderId,
         by,
@@ -656,7 +660,7 @@ export async function registrarTraslado(order: Order, by: string): Promise<{ dry
     for (const line of reserved) {
       const mvRef = doc(collection(db, 'stockMovements'));
       const mv: StockMovement = {
-        id: mvRef.id, productId: line.productId, formatId: line.formatId, qty: line.packedQty ?? line.reservedQty,
+        id: mvRef.id, productId: line.productId, formatId: line.formatId, qty: heldFor(line, line.packedQty ?? line.reservedQty),
         type: 'traslado_tienda', orderId: order.id, by, at: now,
         reason: result.dryRun ? `${ref} (Bsale en simulacro)` : ref,
       };
@@ -695,7 +699,7 @@ export async function registrarSalidaMuestras(order: Order, by: string): Promise
     releaseReserved(tx, reads, fresh.lines, fresh.stockSource);
     for (const line of reserved) {
       const mvRef = doc(collection(db, 'stockMovements'));
-      tx.set(mvRef, { id: mvRef.id, productId: line.productId, formatId: line.formatId, qty: line.packedQty ?? line.reservedQty, type: 'venta_bsale', orderId: order.id, by, at: now, reason: `${ref} · muestra` });
+      tx.set(mvRef, { id: mvRef.id, productId: line.productId, formatId: line.formatId, qty: heldFor(line, line.packedQty ?? line.reservedQty), type: 'venta_bsale', orderId: order.id, by, at: now, reason: `${ref} · muestra` });
     }
     const note = result.skipped ? `${ref} · solo en la app (${result.reason ?? 'Bsale apagado'})` : result.dryRun ? `${ref} · simulacro` : `${ref} · consumo interno en Bsale`;
     tx.update(orderRef, {
@@ -808,7 +812,7 @@ export async function editOrderLines(orderId: string, next: EditLine[], by: stri
     if (isSellerSamplesClientId(order.clientId) && next.some((l) => l.qty > 0 && !l.sample)) throw new Error('Las muestras a su nombre solo llevan muestras.');
     const reads = await readStocks(tx, [...order.lines, ...next]);
     const available = new Map([...reads].map(([id, r]) => [id, r.prev ? sourceAvailable(r.prev, order.stockSource) : 0]));
-    const plan = planLineEdit(order.lines, next, available);
+    const plan = planLineEdit(order.lines, next, available, new Map([...reads].flatMap(([id, r]) => (r.prev?.kgPerUnit ? [[id, r.prev.kgPerUnit] as const] : []))));
     const details = editDetails(order, next, delivery);
     const linesChanged = plan.items.length > 0 || JSON.stringify(plan.lines) !== JSON.stringify(order.lines);
     if (!linesChanged && !details.length && !note?.trim()) return { changed: 0, anyPending: plan.anyPending };
@@ -895,7 +899,7 @@ export async function anularOrder(orderId: string, by: string, reason: string, o
         id: mvRef.id,
         productId: line.productId,
         formatId: line.formatId,
-        qty: line.reservedQty,
+        qty: heldStock(line),
         type: 'liberacion',
         orderId,
         by,
@@ -912,7 +916,7 @@ export async function anularOrder(orderId: string, by: string, reason: string, o
       status: 'anulado',
       ...(opts.deleted ? { deleted: opts.deleted, changeNotice: null } : {}),
       updatedAt: now,
-      lines: order.lines.map((l) => ({ ...l, reservedQty: 0, pendingProductionQty: 0 })),
+      lines: order.lines.map((l) => ({ ...clearReserved(l), pendingProductionQty: 0 })),
       statusHistory: [...order.statusHistory, { status: 'anulado', by, at: now, note }],
     });
   });

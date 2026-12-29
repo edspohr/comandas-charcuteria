@@ -195,7 +195,7 @@ function Stock() {
       const k = `${p.id}__${f.formatId}`;
       const s = stock.get(k);
       const v = vById.get(confirmed.get(k) ?? '');
-      return { key: k, product: p.name, format: f.label, unit: f.unit, code: v?.code ?? '', factory: s?.onHand ?? 0, store: s?.storeOnHand, storeReserved: s?.storeReserved ?? 0, storeAvailable: Math.max(0, (s?.storeOnHand ?? 0) - (s?.storeReserved ?? 0)), reserved: s?.reserved ?? 0, available: Math.max(0, (s?.onHand ?? 0) - (s?.reserved ?? 0)), mapped: !!v || !isRealBsale };
+      return { key: k, product: p.name, format: f.label, unit: s?.kgPerUnit ? 'kg' as const : f.unit, code: v?.code ?? '', factory: s?.onHand ?? 0, store: s?.storeOnHand, storeReserved: s?.storeReserved ?? 0, storeAvailable: Math.max(0, (s?.storeOnHand ?? 0) - (s?.storeReserved ?? 0)), reserved: s?.reserved ?? 0, available: Math.max(0, (s?.onHand ?? 0) - (s?.reserved ?? 0)), mapped: !!v || !isRealBsale };
     })).filter((r) => !needle || `${r.product} ${r.format} ${r.code}`.toLowerCase().includes(needle));
   }, [products, stock, confirmed, vById, q]);
   const unmapped = rows.filter((r) => !r.mapped).length;

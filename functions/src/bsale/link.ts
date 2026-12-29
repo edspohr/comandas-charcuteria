@@ -2,9 +2,10 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { BsaleApi, RawDocument, RawStock } from './api';
 import type { BsaleSettings } from './config';
+import { clearReserved, heldStock } from '../shared/pieceStock';
 import { confirmedMap, documentFromRaw, stripUndefined, variantLabels } from './sync';
 
-interface Line { productId: string; formatId: string; reservedQty: number; packedQty?: number; sample?: boolean }
+interface Line { productId: string; formatId: string; reservedQty: number; reservedKg?: number; packedQty?: number; sample?: boolean }
 interface Order { id: string; status: string; stockSource?: 'fabrica' | 'tienda'; invoiceRef?: string; clientSnapshot: { rut?: string }; lines: Line[]; statusHistory: unknown[] }
 const normRut = (r: string) => r.replace(/[^0-9kK]/g, '').toUpperCase();
 export function validateDocument(order: Order, d: { number: string; officeId: number; state: number; type: string; clientRut?: string }, s: BsaleSettings, wanted: string) {
@@ -65,18 +66,18 @@ export async function linkPosDocument(api: BsaleApi, s: BsaleSettings, orderId: 
     for (const stock of stocks) {
       if (!stock.exists) continue;
       if ((stock.get('balanceReadStartedAt') ?? 0) > balanceReadStartedAt) throw new HttpsError('aborted', 'Llegó una lectura más reciente de stock. Vuelva a vincular.');
-      const held = order.lines.filter(l => `${l.productId}__${l.formatId}` === stock.id).reduce((a, l) => a + l.reservedQty, 0);
-      tx.update(stock.ref, { ...balances.get(stock.id), [field]: Math.max(0, (stock.get(field) ?? 0) - held), syncedAt: now, balanceReadStartedAt });
+      const held = order.lines.filter(l => `${l.productId}__${l.formatId}` === stock.id).reduce((a, l) => a + heldStock(l), 0);
+      tx.update(stock.ref, { ...balances.get(stock.id), [field]: Math.max(0, Math.round(((stock.get(field) ?? 0) - held) * 1000) / 1000), syncedAt: now, balanceReadStartedAt });
     }
     tx.set(docRef, { ...stripUndefined(mirror), linkedOrderId: orderId }, { merge: true });
     tx.update(ref, {
       status: late ? order.status : 'facturado', invoiceRef: number, bsaleDocumentId: documentId, updatedAt: now,
-      lines: order.lines.map(l => ({ ...l, reservedQty: 0 })),
+      lines: order.lines.map(clearReserved),
       statusHistory: [...order.statusHistory, { status: late ? order.status : 'facturado', by, at: now, note: otherOffice ? `${number} · emitida en la tienda` : number }],
     });
     for (const l of order.lines.filter(l => l.reservedQty > 0)) {
       const mv = db.collection('stockMovements').doc();
-      tx.set(mv, { id: mv.id, productId: l.productId, formatId: l.formatId, qty: l.reservedQty, type: 'venta_bsale', orderId, by, at: now, reason: number, stockSource: order.stockSource ?? 'fabrica' });
+      tx.set(mv, { id: mv.id, productId: l.productId, formatId: l.formatId, qty: heldStock(l), type: 'venta_bsale', orderId, by, at: now, reason: number, stockSource: order.stockSource ?? 'fabrica' });
     }
   });
   return { linked: true };

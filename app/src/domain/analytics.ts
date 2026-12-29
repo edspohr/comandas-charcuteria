@@ -228,7 +228,7 @@ export function stockRows(products: Product[], stock: Map<string, StockDoc>, ord
       const k = `${p.id}__${f.formatId}`; const s = stock.get(k);
       const onHand = s?.onHand ?? 0; const reserved = s?.reserved ?? 0; const available = onHand - reserved;
       const avgDaily = (demand.get(k) ?? 0) / 30;
-      rows.push({ key: k, product: p.name, format: f.label, unit: f.unit, onHand, reserved, available, avgDaily, coverageDays: avgDaily > 0 ? available / avgDaily : null, pending: pending.get(k) ?? 0, mermaKg: merma.get(k) ?? 0 });
+      rows.push({ key: k, product: p.name, format: f.label, unit: s?.kgPerUnit ? 'kg' : f.unit, onHand, reserved, available, avgDaily, coverageDays: avgDaily > 0 ? available / (s?.kgPerUnit ?? 1) / avgDaily : null, pending: pending.get(k) ?? 0, mermaKg: merma.get(k) ?? 0 });
     }
   }
   return rows.sort((a, b) => (b.pending - a.pending) || ((a.coverageDays ?? 1e9) - (b.coverageDays ?? 1e9)));

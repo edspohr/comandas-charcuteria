@@ -1,5 +1,6 @@
 import { stockDocId, type OrderChangeItem, type OrderLine, type OrderStatus } from './types';
 import { lineKey } from './samples';
+import { addReserved, heldStock, releaseReservedQty, stockPerUnit, unitsIn } from './pieceStock';
 import { formatWindow, parseWindow, type DeliveryWindow } from './delivery';
 import { formatDateShort } from '../lib/format';
 import type { Order } from './types';
@@ -54,7 +55,9 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const stockId = (l: Pick<OrderLine, 'productId' | 'formatId'>) => stockDocId(l.productId, l.formatId);
 
 // `available`: onHand − reserved por documento de stock, antes del cambio.
-export function planLineEdit(current: OrderLine[], next: EditLine[], available: Map<string, number>): EditPlan {
+// `kgPerUnit`: peso de la pieza donde ese stock va en kilos (pieceStock.ts).
+// reserveDelta y movements van en la unidad del stock.
+export function planLineEdit(current: OrderLine[], next: EditLine[], available: Map<string, number>, kgPerUnit: Map<string, number> = new Map()): EditPlan {
   const left = new Map(available);
   const reserveDelta = new Map<string, number>();
   const movements: EditPlan['movements'] = [];
@@ -73,7 +76,7 @@ export function planLineEdit(current: OrderLine[], next: EditLine[], available: 
   // Releases first, so stock freed by a removed or lowered line can serve
   // a line that grows in the same edit.
   for (const old of current) {
-    if (!nextKeys.has(lineKey(old)) && old.reservedQty > 0) bump(old, -old.reservedQty);
+    if (!nextKeys.has(lineKey(old)) && old.reservedQty > 0) bump(old, -heldStock(old));
   }
   const lowered = new Map<string, OrderLine>();
   for (const n of next) {
@@ -83,8 +86,9 @@ export function planLineEdit(current: OrderLine[], next: EditLine[], available: 
     const fromPending = Math.min(old.pendingProductionQty, reduce);
     reduce = r3(reduce - fromPending);
     const release = Math.min(old.reservedQty, reduce);
-    bump(old, -release);
-    lowered.set(lineKey(n), { ...old, pendingProductionQty: r3(old.pendingProductionQty - fromPending), reservedQty: r3(old.reservedQty - release) });
+    const freed = releaseReservedQty(old, release);
+    bump(old, -freed.stock);
+    lowered.set(lineKey(n), { ...freed.line, pendingProductionQty: r3(old.pendingProductionQty - fromPending) });
   }
 
   const lines: OrderLine[] = [];
@@ -109,22 +113,23 @@ export function planLineEdit(current: OrderLine[], next: EditLine[], available: 
     const base = old ?? null;
     const delta = r3(n.qty - (base?.qty ?? 0));
     const avail = Math.max(0, left.get(stockId(n)) ?? 0);
-    const reserve = Math.min(avail, delta);
-    bump(n, reserve);
+    const per = stockPerUnit(n.unit, kgPerUnit.get(stockId(n)));
+    const reserve = Math.min(unitsIn(avail, per), delta);
+    bump(n, r3(reserve * per));
     const pending = n.sample ? 0 : r3(delta - reserve);
     if (base) {
-      out.set(i, repriced({ ...base, reservedQty: r3(base.reservedQty + reserve), pendingProductionQty: r3(base.pendingProductionQty + pending) }, base, n.qty, notes));
+      out.set(i, repriced({ ...addReserved(base, reserve, per), pendingProductionQty: r3(base.pendingProductionQty + pending) }, base, n.qty, notes));
       items.push(item(base, n.qty));
     } else {
-      const line: OrderLine = {
+      const line: OrderLine = addReserved<OrderLine>({
         productId: n.productId, productName: n.productName, formatId: n.formatId, formatLabel: n.formatLabel, unit: n.unit,
-        qty: n.qty, reservedQty: reserve, pendingProductionQty: pending,
+        qty: n.qty, reservedQty: 0, pendingProductionQty: pending,
         ...(notes ? { notes } : {}),
         ...(n.sample ? { sample: true, subtotalCLP: 0, ...(n.sampleGrams ? { sampleGrams: n.sampleGrams } : {}) } : {}),
         ...(n.trozoGrams ? { trozoGrams: n.trozoGrams } : {}),
         ...(!n.sample && n.subtotalCLP != null ? { subtotalCLP: n.subtotalCLP } : {}),
         ...(!n.sample && n.unitPriceSnapshotCLP != null ? { unitPriceSnapshotCLP: n.unitPriceSnapshotCLP } : {}),
-      };
+      }, reserve, per);
       out.set(i, line);
       items.push({ productName: n.productName, formatLabel: n.formatLabel, unit: n.unit, ...(n.sample ? { sample: true } : {}), ...(n.trozoGrams ? { trozoGrams: n.trozoGrams } : {}), before: 0, after: n.qty });
     }

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import Button from '@/components/ui/Button';
 import SampleTag from '@/components/orders/SampleTag';
 import { availableFor } from '@/data/stock';
+import { stockPerUnit, unitsIn } from '@/domain/pieceStock';
 import { formatDateLong } from '@/lib/format';
 import { computeLineSubtotal, formatCLP } from '@/lib/pricing';
 import { formatWindow, windowFilled } from '@/domain/delivery';
@@ -35,8 +36,9 @@ export function StepConfirmar({
     const used = new Map<string, number>();
     const take = (l: Draft['lines'][number]) => {
       const k = `${l.productId}__${l.formatId}`;
-      const av = Math.max(0, Math.round((availableFor(stock, l.productId, l.formatId) - (used.get(k) ?? 0)) * 1000) / 1000);
-      used.set(k, (used.get(k) ?? 0) + Math.min(av, l.qty));
+      const per = stockPerUnit(l.unit, stock.get(k)?.kgPerUnit);
+      const av = unitsIn(Math.max(0, Math.round((availableFor(stock, l.productId, l.formatId) - (used.get(k) ?? 0)) * 1000) / 1000), per);
+      used.set(k, (used.get(k) ?? 0) + Math.min(av, l.qty) * per);
       return av;
     };
     const left = new Map([...draft.lines].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)).map((l) => [l, take(l)]));

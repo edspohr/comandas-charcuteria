@@ -23,3 +23,4 @@ Formato corto: contexto, decisión y consecuencias. Una decisión nueva que reem
 | [0017](0017-compras-e-insumos.md) | Compras e insumos: recepción con el celular escaneando timbre y etiquetas GS1; stock de insumos en Comandas; compras separadas de la recepción (06-11) | Aceptada | 03-11-2026 |
 | [0018](0018-edicion-y-eliminacion-de-pedidos.md) | Pedidos que cambian: edición hasta facturar, avisos en ambos sentidos y eliminación lógica | Aceptada | 06-11-2026 |
 | [0019](0019-trozos-peso-exacto.md) | Trozos de peso exacto en todos los productos; la línea se guarda en kilos | Aceptada | 28-12-2026 |
+| [0020](0020-piezas-con-stock-en-kilos.md) | Piezas pedidas por unidad con stock en kilos: se compara y reserva por peso promedio | Aceptada | 29-12-2026 |

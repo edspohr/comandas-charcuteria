@@ -59,6 +59,40 @@ describe.skipIf(!emulated)('Bsale: sincronización y vinculación en emulador', 
     expect((await db.doc('stock/p__kg').get()).updateTime!.toMillis()).toBe(before);
     expect(again).toMatchObject({ updated: 0, compromised: ['p__kg'] });
   });
+  // Salame Angus: se pide por pieza y Bsale lleva el saldo en kilos.
+  async function seedPieces(allowDecimal = true) {
+    await db.doc('products/ang').set({ id: 'ang', formats: [{ formatId: 'pieza', label: 'Pieza entera', unit: 'unidad', pricePerKgCLP: 19660, avgWeightKg: 2.25 }] });
+    await db.doc('bsale/catalog/variants/9').set({ variantId: '9', label: allowDecimal ? 'Angus Kg' : 'Angus', description: '', allowDecimal });
+    await db.doc('catalogMap/9').set({ variantId: '9', productId: 'ang', formatId: 'pieza', status: 'confirmado' });
+  }
+  const kilos = (q: number) => ({ callCount: 0, get: async () => ({ ...doc, office: { id: 1 } }), getAll: async (path: string) => path === '/stocks.json' ? [{ variant: { id: 9 }, office: { id: 1 }, quantity: q }] : [] } as unknown as BsaleApi);
+  it('anota el peso de la pieza sobre un saldo que no cambió, y no lo reescribe después', async () => {
+    await seedPieces();
+    await db.doc('stock/ang__pieza').set({ productId: 'ang', formatId: 'pieza', onHand: 89.54, reserved: 3, storeOnHand: 0, storeReserved: 0, bsaleVariantIds: ['9'] });
+    await syncStock(kilos(89.54), settings);
+    const first = await db.doc('stock/ang__pieza').get();
+    expect(first.data()).toMatchObject({ onHand: 89.54, reserved: 3, kgPerUnit: 2.25 });
+    await syncStock(kilos(89.54), settings);
+    expect((await db.doc('stock/ang__pieza').get()).updateTime!.toMillis()).toBe(first.updateTime!.toMillis());
+    // Si la variante deja de ir por kilo, el saldo vuelve a ser en unidades.
+    await db.doc('bsale/catalog/variants/9').update({ allowDecimal: false, label: 'Angus' });
+    await syncStock(kilos(89.54), settings);
+    expect((await db.doc('stock/ang__pieza').get()).get('kgPerUnit')).toBeUndefined();
+  });
+  it('la reasignación entrega piezas enteras y reserva kilos; vincular libera esos kilos', async () => {
+    await seedPieces();
+    await db.doc('orders/pz').set({ ...order('pz', 'fabrica'), status: 'confirmado_parcial', lines: [{ productId: 'ang', formatId: 'pieza', unit: 'unidad', qty: 5, reservedQty: 0, pendingProductionQty: 5 }] });
+    const r = await syncStock(kilos(10), settings);
+    expect(r.absorbed).toBe(9);
+    expect((await db.doc('orders/pz').get()).data()).toMatchObject({ status: 'confirmado_parcial', lines: [{ reservedQty: 4, reservedKg: 9, pendingProductionQty: 1 }] });
+    expect((await db.doc('stock/ang__pieza').get()).data()).toMatchObject({ onHand: 10, reserved: 9 });
+    await syncStock(kilos(12), settings);
+    expect((await db.doc('orders/pz').get()).data()).toMatchObject({ status: 'confirmado', lines: [{ reservedQty: 5, reservedKg: 11.25, pendingProductionQty: 0 }] });
+    await db.doc('orders/pz').update({ status: 'armado' });
+    await linkPosDocument(kilos(0.8), settings, 'pz', '123', 'FA-000005', 'admin', false);
+    expect((await db.doc('stock/ang__pieza').get()).data()).toMatchObject({ onHand: 0.8, reserved: 0 });
+    expect((await db.doc('orders/pz').get()).get('lines')[0].reservedKg).toBeUndefined();
+  });
   it('la reserva FIFO de tienda no usa el stock de fábrica', async () => {
     await seedStock();
     await db.doc('orders/pending').set({ ...order('pending'), status: 'confirmado_parcial', lines: [{ productId: 'p', formatId: 'kg', reservedQty: 0, pendingProductionQty: 4 }] });

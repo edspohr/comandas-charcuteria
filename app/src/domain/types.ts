@@ -82,6 +82,9 @@ export interface StockDoc {
   bsaleVariantIds?: string[];
   storeOnHand?: number;
   storeReserved?: number;
+  // Pieza que Bsale lleva en kilos: peso promedio. Con esto, onHand y reserved
+  // van en kg (domain/pieceStock.ts).
+  kgPerUnit?: number;
   syncedAt?: number;
 }
 
@@ -142,6 +145,8 @@ export interface OrderLine {
   qty: number;
   notes?: string;
   reservedQty: number;
+  // Kilos tomados del stock cuando la pieza va por kg en Bsale (pieceStock.ts).
+  reservedKg?: number;
   pendingProductionQty: number;
   packedQty?: number;
   packedWeightKg?: number;
